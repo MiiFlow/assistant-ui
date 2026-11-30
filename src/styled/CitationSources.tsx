@@ -225,17 +225,27 @@ export function SourceDetailModal({
                 )}
               </div>
 
-              {/* URL link */}
+              {/* URL link. The visible text is cut at 80 characters, so the
+                  accessible name and the hover title carry the whole URL. The
+                  text breaks anywhere: a long URL has no spaces to wrap at and
+                  would otherwise run past the panel on a phone. The colour is
+                  the info tone InlineCitation already uses for source badges;
+                  it clears 4.5:1 on the light and dark panels, where
+                  text-blue-500 did not. */}
               {source.url && (
-                <div className="mb-4">
+                <div className="mb-4 min-w-0">
                   <a
                     href={source.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-sm text-blue-500 hover:underline inline-flex items-center gap-1"
+                    aria-label={source.url}
+                    title={source.url}
+                    className="text-sm text-[var(--chat-tone-info-fg)] hover:underline inline-flex items-start gap-1 min-w-0 max-w-full"
                   >
-                    {source.url.length > 80 ? `${source.url.slice(0, 80)}...` : source.url}
-                    <ExternalLink size={12} />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                      {source.url.length > 80 ? `${source.url.slice(0, 80)}...` : source.url}
+                    </span>
+                    <ExternalLink size={12} aria-hidden="true" className="shrink-0 mt-[0.25rem]" />
                   </a>
                 </div>
               )}
