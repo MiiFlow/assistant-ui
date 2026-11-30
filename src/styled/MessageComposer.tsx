@@ -914,6 +914,8 @@ export const MessageComposer = forwardRef<HTMLDivElement, MessageComposerProps>(
             }
             disabled={isSubmitDisabled || isSendPending}
             startSlot={toolbarSlot}
+            // "Sends when uploaded" and Cancel take the hint's place.
+            showHint={!isSendPending}
             endSlot={
               // With a queue, a draft during a turn shows Send (it queues);
               // Stop comes back once the draft is empty.

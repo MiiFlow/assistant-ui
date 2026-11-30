@@ -347,6 +347,12 @@
   }
 }
 .chat-composer-hint {
+  /* Gives way before the toolbar buttons: a host with wider controls gets a
+     truncated hint, never wrapped button labels or an overflowing row. */
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   margin-right: 8px;
   color: var(--chat-text-subtle);
   font-size: 12px;
@@ -423,9 +429,22 @@
   }
 }
 
-@container (max-width: 460px) {
+/* With Attach, Add context, Skills, a host mode switch and Send, the row
+   needs about 620px of composer for the full hint. Keep this breakpoint
+   clearly below the widest composer a host renders: the Adlyse dashboard's
+   welcome composer is 680px (678px inside its border), and a breakpoint at
+   680px hid the hint there on every desktop (V4-BUG-015). */
+@container (max-width: 640px) {
   .chat-composer-hint {
     display: none;
+  }
+}
+/* Wherever the hint shows, it is the only toolbar item that gives way: the
+   buttons keep their labels on one line and the hint truncates instead. */
+@container (width > 640px) {
+  .chat-composer-attach {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 }
 
@@ -521,11 +540,6 @@
 @media (pointer: coarse) {
   .chat-command-menu [role="option"] {
     min-height: 44px;
-  }
-}
-@container (max-width: 680px) {
-  .chat-composer-hint {
-    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

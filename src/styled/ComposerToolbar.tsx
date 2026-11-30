@@ -3,9 +3,10 @@ import type { ReactNode } from "react";
 import { cn } from "../utils/cn";
 
 /**
- * Bottom toolbar row for composers: attach button, an Enter-to-send hint that
- * fades in while the composer is focused (requires `group` on the shell), and
- * a trailing slot for the send/stop button.
+ * Bottom toolbar row for composers: attach, context and skills buttons, host
+ * controls, an Enter-to-send hint and a trailing slot for the send/stop
+ * button. The hint hides in composers 640px wide or narrower, and truncates
+ * before the buttons give way when the row is short of space.
  */
 export function ComposerToolbar({
   onAttachClick,
@@ -25,7 +26,7 @@ export function ComposerToolbar({
   /** Host controls after the built-in buttons (e.g. a mode switch). */
   startSlot?: ReactNode;
   disabled?: boolean;
-  /** Keyboard hint shown while focused. Pass showHint={false} to hide. */
+  /** Keyboard hint beside the send button. Pass showHint={false} to hide. */
   hint?: string;
   showHint?: boolean;
   /** Send / stop button. */
