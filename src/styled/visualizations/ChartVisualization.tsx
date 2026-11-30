@@ -4,12 +4,22 @@ import {
   ResponsiveContainer, Cell,
 } from "recharts";
 import type { ChartVisualizationData, ChartDataType, VisualizationConfig } from "../../types";
+import { LEGEND_MODE_RADIUS, type PieSlice } from "./pie-label-layout";
+import { usePieLabelLayout } from "./usePieLabelLayout";
 
 export interface ChartVisualizationProps {
   data: ChartVisualizationData;
   config?: VisualizationConfig;
   isStreaming?: boolean;
 }
+
+/**
+ * Legend share text colour. The fallback is the light --chat-text from
+ * tokens.css: hosts that never load the package tokens, such as the Chrome
+ * extension side panel (always light), would otherwise inherit the slice
+ * colour, which is below 4.5:1 on white.
+ */
+export const LEGEND_SHARE_COLOR = "var(--chat-text, #1D2033)";
 
 const DEFAULT_COLORS = [
   "#3B82F6", "#10B981", "#F59E0B", "#EF4444",
@@ -46,6 +56,22 @@ export function ChartVisualization({ data, config, isStreaming = false }: ChartV
   };
 
   const chartData = transformDataForRecharts();
+  // Pie slice labels sit outside the pie, so their room depends on the chart's
+  // measured width (V4-BUG-011). Recharts' text inherits this box's font.
+  const {
+    boxRef: pieBoxRef,
+    onResize: onPieResize,
+    layout: pieLayout,
+    showSliceLabels,
+    showPieLegend,
+    sliceLabel,
+    legendShare,
+  } = usePieLabelLayout({
+    enabled: chartType === "pie",
+    height,
+    slices: chartType === "pie" ? (chartData as PieSlice[]) : [],
+    showLegend,
+  });
   const commonProps = { data: chartData, margin: { top: 10, right: 30, left: 0, bottom: 0 } };
 
   const axisStyle = { fontSize: 12 };
@@ -100,8 +126,22 @@ export function ChartVisualization({ data, config, isStreaming = false }: ChartV
         return (
           <PieChart>
             {showTooltip && <Tooltip contentStyle={tooltipStyle} />}
-            {showLegend && <Legend />}
-            <Pie data={chartData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={Math.min(height, 300) / 3} isAnimationActive={animate} label={({ name, percent }) => `${name}: ${((percent ?? 0) * 100).toFixed(0)}%`} labelLine={false}>
+            {showPieLegend && (
+              <Legend
+                formatter={
+                  showSliceLabels
+                    ? undefined
+                    : // Shares in body text, not slice colour, for contrast; the
+                      // swatch keeps the slice colour.
+                      (value, entry) => (
+                        <span style={{ color: LEGEND_SHARE_COLOR }}>
+                          {legendShare(String(value), entry?.payload)}
+                        </span>
+                      )
+                }
+              />
+            )}
+            <Pie data={chartData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={pieLayout?.outerRadius ?? LEGEND_MODE_RADIUS} isAnimationActive={animate} label={showSliceLabels ? ({ index }) => sliceLabel(index) : false} labelLine={false}>
               {chartData.map((_, idx) => <Cell key={`cell-${idx}`} fill={colors[idx % colors.length]} />)}
             </Pie>
           </PieChart>
@@ -125,8 +165,8 @@ export function ChartVisualization({ data, config, isStreaming = false }: ChartV
   };
 
   return (
-    <div className="w-full" style={{ height }}>
-      <ResponsiveContainer width="100%" height="100%">
+    <div ref={pieBoxRef} className="w-full" style={{ height: pieLayout?.height ?? height }}>
+      <ResponsiveContainer width="100%" height="100%" onResize={onPieResize}>
         {renderChart() || <></>}
       </ResponsiveContainer>
     </div>

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Bug Fixes
+
+- **Pie chart labels clipped in narrow chats (`styled/visualizations/ChartVisualization.tsx`, `styled/visualizations/pie-label-layout.ts`, `styled/visualizations/usePieLabelLayout.ts`)**: outside slice labels ("Microsoft: 8%") were placed from the chart height only and could run past the chart edge in a phone-width or side-panel chat. The pie now measures its width and keeps every label inside the box: it keeps the default pie where labels fit, shrinks it slightly when that is enough, and otherwise moves "name: pct%" into the legend, which wraps and stays on even when `config.legend` is false. Legend shares use `--chat-text`, falling back to `#1D2033` in hosts that do not load the package tokens (such as the extension side panel), with the swatch in the slice colour, and the chart grows taller rather than squeezing the pie under a long legend: the legend height counts every line of an item that wraps inside itself (a long "name: pct%" in a narrow side panel chart), at the chart box's own font size and line height, so the pie keeps at least a 60 px radius and the legend stays inside the chart box. `computePieLayout`, `usePieLabelLayout` and the related helpers and types are exported from `/styled`, so a host chart can use the same layout.
+
 ## 0.22.0
 
 A chat that lays itself out by its own width, uploads that show progress and let you keep typing, queued messages with Steer, sortable and correctly dated tables, and host actions on chat media. Several props and defaults change behaviour; read **Behavior changes** before upgrading.
