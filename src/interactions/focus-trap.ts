@@ -38,3 +38,28 @@ export function trapTabKey(
     (event.shiftKey ? last : first)?.focus();
   }
 }
+
+/**
+ * A form field owns Escape (its menus, its draft). With nothing of its own
+ * open, an Escape there must not reach a non-modal panel: closing the whole
+ * panel is not what a person editing a field means. The full-screen modal is
+ * a dialog, which Escape leaves from anywhere.
+ */
+const TEXT_INPUT_TYPES = ["text", "search", "email", "url", "tel", "password", "number", "date", "time", "datetime-local", "month", "week"];
+const FIELD_SELECTOR = [
+  // Inputs people type in; a checkbox, radio or button input is not a field
+  // that owns Escape.
+  "input:not([type])",
+  ...TEXT_INPUT_TYPES.map((type) => `input[type="${type}"]`),
+  "textarea",
+  "select",
+  '[contenteditable=""]',
+  '[contenteditable="true"]',
+  '[role="combobox"]',
+  '[role="textbox"]',
+  '[role="searchbox"]',
+  '[role="spinbutton"]',
+  '[role="slider"]',
+].join(", ");
+export const isFieldTarget = (target: EventTarget | null) =>
+  target instanceof Element && !!target.closest(FIELD_SELECTOR);

@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { WorkPanelHeader } from "./WorkPanelHeader";
-import { trapTabKey } from "./focus-trap";
+import { isFieldTarget, trapTabKey } from "./focus-trap";
 
 export interface InlineWorkPanelFrameProps {
   title: string;
@@ -95,7 +95,8 @@ export const InlineWorkPanelFrame = forwardRef<
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
-          onClose();
+          // A field owns its Escape (WorkPanel's isFieldTarget).
+          if (!isFieldTarget(event.target)) onClose();
         }
       }}
     >

@@ -18,9 +18,21 @@ import { X } from "lucide-react";
 import { useThreadLayout } from "../layout/ThreadLayoutProvider";
 import { assignRef } from "../utils/assign-ref";
 import { THREAD_LAYOUT } from "../layout/layout-tiers";
-import { trapTabKey } from "./focus-trap";
+import { isFieldTarget, trapTabKey } from "./focus-trap";
 import { WorkPanelHeader } from "./WorkPanelHeader";
 import { InlineWorkPanelFrame, WorkPanelModal } from "./WorkPanelInline";
+
+/** An element focus can go back to: still shown, outside `panel`, not the page itself. */
+function canTakeFocus(element: HTMLElement | null, panel: Element | null) {
+  return (
+    !!element &&
+    element.isConnected &&
+    element !== document.body &&
+    !panel?.contains(element) &&
+    !element.closest("[inert], [hidden]") &&
+    !(element as HTMLButtonElement).disabled
+  );
+}
 
 interface PanelContext {
   activeId: string | null;
@@ -31,6 +43,8 @@ interface PanelContext {
   open(id: string, resourceId?: string, opts?: { collapsed?: boolean }): void;
   focus(): void;
   close(): void;
+  /** Focus entered the active panel from `origin`: where closing it returns, when the opener is gone. */
+  noteEntry(origin: EventTarget | null): void;
   container: HTMLDivElement | null;
 }
 const Context = createContext<PanelContext | null>(null);
@@ -88,7 +102,11 @@ export function WorkPanelLayout({ children }: { children: ReactNode }) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(520);
   const returnFocus = useRef<HTMLElement | null>(null);
+  // Where focus came from when it last entered the panel: closing returns
+  // there when the opener is gone or was the page itself (an automatic open).
+  const enteredFrom = useRef<HTMLElement | null>(null);
   const activeFrame = useRef<HTMLElement | null>(null);
+  const conversationRef = useRef<HTMLDivElement>(null);
   const [layoutRoot, setLayoutRoot] = useState<HTMLDivElement | null>(null);
   // max-width caps the column at a share of the layout; measure the layout so the
   // separator's value, range and keyboard steps follow the width that renders.
@@ -141,6 +159,7 @@ export function WorkPanelLayout({ children }: { children: ReactNode }) {
       // transient element — or <body> — and strand focus on close.
       if (activeRef.current?.id !== id) {
         returnFocus.current = document.activeElement as HTMLElement;
+        enteredFrom.current = null;
       }
       setActive((previous) =>
         previous?.id === id
@@ -157,8 +176,43 @@ export function WorkPanelLayout({ children }: { children: ReactNode }) {
     [],
   );
   const close = useCallback(() => {
+    const frame = activeFrame.current;
     setActive(null);
-    requestAnimationFrame(() => returnFocus.current?.focus());
+    requestAnimationFrame(() => {
+      // Only focus the panel took with it: a close nobody did in the panel
+      // (a thread switch, an answer sent from the composer, an unmount)
+      // leaves focus where the person is working.
+      const active = document.activeElement as HTMLElement | null;
+      if (active && active !== document.body && active.isConnected && !frame?.contains(active)) return;
+      // The opener, else where focus entered the panel from, else the
+      // conversation itself: never the page body, where a keyboard user
+      // starts over from the top.
+      const target = [returnFocus.current, enteredFrom.current].find((element) =>
+        canTakeFocus(element, frame),
+      );
+      if (target) {
+        target.focus();
+        return;
+      }
+      // Focusable only for this: a click on the conversation keeps leaving
+      // focus where it was.
+      const conversation = conversationRef.current;
+      if (!conversation) return;
+      conversation.tabIndex = -1;
+      conversation.addEventListener("blur", () => conversation.removeAttribute("tabindex"), { once: true });
+      conversation.focus({ preventScroll: true });
+    });
+  }, []);
+  const noteEntry = useCallback((origin: EventTarget | null) => {
+    // Only a place in the conversation: a menu or dialog portaled to the
+    // page that hands focus back is gone by the time the panel closes.
+    if (
+      origin instanceof HTMLElement &&
+      conversationRef.current?.contains(origin) &&
+      canTakeFocus(origin, activeFrame.current)
+    ) {
+      enteredFrom.current = origin;
+    }
   }, []);
   const focus = useCallback(() => {
     // View intent expands a collapsed narrow card first, so focus never lands
@@ -207,6 +261,7 @@ export function WorkPanelLayout({ children }: { children: ReactNode }) {
       open,
       close,
       focus,
+      noteEntry,
       container,
     }),
     [
@@ -217,6 +272,7 @@ export function WorkPanelLayout({ children }: { children: ReactNode }) {
       open,
       close,
       focus,
+      noteEntry,
       container,
     ],
   );
@@ -224,7 +280,11 @@ export function WorkPanelLayout({ children }: { children: ReactNode }) {
     <Context.Provider value={value}>
       <FrameRegistryContext.Provider value={registry}>
         <div className="interaction-layout" ref={setLayoutRoot}>
-          <div className="interaction-conversation">{children}</div>
+          {/* Focusable only by script: where closing a panel lands when
+              nothing else can take focus. */}
+          <div className="interaction-conversation" ref={conversationRef}>
+            {children}
+          </div>
           <aside
             className="interaction-workspace"
             style={{
@@ -416,7 +476,7 @@ export function WorkPanel({
       // to wide unmounts the modal without resetting `fullOpen`.
       event.stopPropagation();
       if (narrow && fullOpen) setFullOpen(false);
-      else close();
+      else if (!isFieldTarget(event.target)) close();
       return;
     }
     // Only the modal constrains Tab; the conversation stays interactive
@@ -432,7 +492,18 @@ export function WorkPanel({
         ? createPortal(
             <FooterContext.Provider value={footerContainer}>
               <TitleContext.Provider value={title}>
-                <div style={{ display: "contents" }} onKeyDown={onContentKeyDown}>
+                <div
+                  style={{ display: "contents" }}
+                  onKeyDown={onContentKeyDown}
+                  onFocus={(event) => {
+                    // Focus arriving from outside the panel (a portaled menu
+                    // returning focus is inside neither, and is skipped).
+                    const from = event.relatedTarget as Node | null;
+                    if (from && !contentEl?.contains(from) && !footerContainer?.contains(from) && !frameEl?.contains(from)) {
+                      panel?.noteEntry(from);
+                    }
+                  }}
+                >
                   {children}
                 </div>
               </TitleContext.Provider>
@@ -451,7 +522,7 @@ export function WorkPanel({
                 if (!event.currentTarget.contains(event.target as Node)) return;
                 if (event.key === "Escape") {
                   event.stopPropagation();
-                  close();
+                  if (!isFieldTarget(event.target)) close();
                 }
               }}
             >
