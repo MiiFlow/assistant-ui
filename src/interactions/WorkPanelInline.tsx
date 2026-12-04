@@ -179,6 +179,8 @@ export const WorkPanelModal = forwardRef<HTMLDivElement, WorkPanelModalProps>(
       else if (ref) ref.current = node;
     };
     useEffect(() => {
+      // Content that already holds focus keeps it (see WorkPanel).
+      if (sheet.current?.contains(document.activeElement)) return;
       sheet.current?.querySelector<HTMLElement>("[data-panel-close]")?.focus();
     }, []);
     useEffect(() => {

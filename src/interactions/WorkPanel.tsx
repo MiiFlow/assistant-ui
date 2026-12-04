@@ -430,6 +430,9 @@ export function WorkPanel({
     }
     if (focusOnOpen.current || !frameEl) return;
     focusOnOpen.current = true;
+    // Content that already holds focus (it put focus back on a control of
+    // its own) keeps it.
+    if (frameEl.contains(document.activeElement)) return;
     frameEl.querySelector<HTMLElement>("[data-panel-close]")?.focus();
   }, [visible, frameEl]);
   useEffect(() => {
