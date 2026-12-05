@@ -75,6 +75,9 @@ export interface MiiflowChatConfig {
   /** Opt in only when the host mounts the native interaction renderer and an
    * authenticated InteractionProvider. Omitted by legacy/read-only widgets. */
   nativeInteractions?: boolean;
+  /** Opt in only when the host renders next-message links (for example using
+   * the styled Message component). Headless/custom renderers default off. */
+  nextMessageLinks?: boolean;
 }
 
 // ============================================================================

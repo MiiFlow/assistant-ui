@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Behavior changes
+
+- `MessageComposer.followUpSuggestions` is deprecated and ignored. Render follow-ups with the answer's existing next-message links instead of the composer popover. Hosts using `useMiiflowChat` must opt in with `nextMessageLinks: true` only when their message renderer supports those links; headless/custom renderers remain off by default.
+- Legacy `FollowUpSuggestionsPlugin`, follow-up metadata/socket adapters and usage-session enum values remain for older consumers and queued work. Deprecated December 4, 2026; remove the compatibility adapters in the next major package release after legacy clients are retired.
+
 ### Bug Fixes
 
 - **Enter to send hint missing in 680px composers (`styles/workspace.css`, `styled/MessageComposer.tsx`, `styled/ComposerToolbar.tsx`)**: a container query hid `.chat-composer-hint` in composers up to 680px wide, which is exactly the Adlyse dashboard's welcome composer, so the hint never showed there on desktop. The hint container rules at 460px and 680px are now one rule at 640px. Wherever the hint shows, the toolbar buttons keep their labels on one line and the hint truncates with an ellipsis when a host's controls need more room, and it hides while a send waits for an upload ("Sends when uploaded" takes its place).
