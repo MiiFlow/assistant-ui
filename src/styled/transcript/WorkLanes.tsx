@@ -3,6 +3,7 @@ import type { AgentTranscript } from "../../types/transcript";
 import { TEXT_SHIMMER_STYLE, formatDuration, formatElapsed } from "../reasoning/atoms";
 import { SubagentBody, humanizeHandle } from "../reasoning/SubagentBlock";
 import { humanizeToolName } from "../reasoning/tool-label";
+import { stripCitationMarkers } from "../../utils/citations";
 import { specialistCalls, type WorkUnit } from "./flow";
 import type { ActivityLabels } from "./labels";
 
@@ -31,7 +32,24 @@ function laneSeconds(unit: WorkUnit, status: LaneStatus, now: number): number | 
 	return ms != null && ms > 0 ? ms / 1000 : undefined;
 }
 
-const firstLine = (text?: string) => (text ?? "").trim().split("\n")[0]?.slice(0, 160) ?? "";
+/**
+ * The one-line reason a failed step shows on its row. A tool result opens with
+ * the citation key the model cites it by (`[ref:create_artifact_1]`) and the
+ * executor wraps a refusal as "Tool execution failed: Tool 'x' failed: ...";
+ * neither is for a reader, so the row skips both and shows the refusal itself
+ * (V4-BUG-072).
+ */
+export function failureSummary(text?: string): string {
+	const line =
+		stripCitationMarkers(text ?? "")
+			.split("\n")
+			.map((l) => l.trim())
+			.find((l) => l.length > 0) ?? "";
+	return line
+		.replace(/^Tool execution failed:\s*/i, "")
+		.replace(/^Tool '[^']+' failed:\s*/i, "")
+		.slice(0, 160);
+}
 
 function describe(unit: WorkUnit, status: LaneStatus, labels: ActivityLabels) {
 	if (unit.kind === "subagent") {
@@ -42,7 +60,7 @@ function describe(unit: WorkUnit, status: LaneStatus, labels: ActivityLabels) {
 			status === "done"
 				? `${labels.done} · ${labels.calls(calls.length)}`
 				: status === "failed"
-					? firstLine(data.result) || labels.failed
+					? failureSummary(data.result) || labels.failed
 					: status === "interrupted"
 						? labels.interrupted
 						: status === "waiting"
@@ -57,7 +75,7 @@ function describe(unit: WorkUnit, status: LaneStatus, labels: ActivityLabels) {
 		? labels.approved
 		: chunk.approvalOutcome === "denied" ? labels.declined : null;
 	const action = status === "failed"
-		? firstLine(chunk.content) || labels.failed
+		? failureSummary(chunk.content) || labels.failed
 		: approvalLabel ?? (
 			status === "interrupted"
 				? labels.interrupted
@@ -82,7 +100,7 @@ function ToolOutput({ unit, status }: { unit: WorkUnit; status: LaneStatus }) {
 			<span>{`$ ${toolName ?? ""}${args ? ` ${args.length > 400 ? `${args.slice(0, 400)}…` : args}` : ""}`}</span>
 			{"\n"}
 			<span className="mf-tx-term-out">
-				{content ? content : status === "running" || status === "queued" ? "…" : "No result."}
+				{content ? stripCitationMarkers(content).trim() || "No result." : status === "running" || status === "queued" ? "…" : "No result."}
 			</span>
 		</div>
 	);
