@@ -1,11 +1,11 @@
-import { c as AgentTranscript, a as ActivityMarkRenderer, A as ActivityLabels } from '../WelcomeScreen-ry7Avydx.js';
-export { d as AttachmentPreview, o as AttachmentPreviewProps, e as Avatar, p as AvatarProps, C as ChatContainer, q as ChatContainerProps, f as ChatLayout, s as ChatLayoutProps, M as MarkdownContent, t as MarkdownContentProps, g as Message, h as MessageActionBar, v as MessageActionBarProps, i as MessageComposer, w as MessageComposerHandle, x as MessageComposerProps, y as MessageComposerQueue, j as MessageList, z as MessageListProps, B as MessageProps, Q as QueuedComposerMessage, E as QueuedMessages, S as ScrollToBottomButton, F as ScrollToBottomButtonProps, k as StreamingText, G as StreamingTextProps, l as SuggestedActions, H as SuggestedActionsProps, I as ToolStatus, T as ToolStatusIndicator, J as ToolStatusIndicatorProps, n as TypingIndicator, K as TypingIndicatorProps, U as UploadFileOptions, L as UploadedComposerAttachment, W as WelcomeScreen, N as WelcomeScreenProps, O as WelcomeSuggestion } from '../WelcomeScreen-ry7Avydx.js';
+import { c as AgentTranscript, a as ActivityMarkRenderer, A as ActivityLabels } from '../WelcomeScreen-B8RrQT6W.js';
+export { d as AttachmentPreview, o as AttachmentPreviewProps, e as Avatar, p as AvatarProps, C as ChatContainer, q as ChatContainerProps, f as ChatLayout, s as ChatLayoutProps, M as MarkdownContent, t as MarkdownContentProps, g as Message, h as MessageActionBar, v as MessageActionBarProps, i as MessageComposer, w as MessageComposerHandle, x as MessageComposerProps, y as MessageComposerQueue, j as MessageList, z as MessageListProps, B as MessageProps, Q as QueuedComposerMessage, E as QueuedMessages, S as ScrollToBottomButton, F as ScrollToBottomButtonProps, k as StreamingText, G as StreamingTextProps, l as SuggestedActions, H as SuggestedActionsProps, I as ToolStatus, T as ToolStatusIndicator, J as ToolStatusIndicatorProps, n as TypingIndicator, K as TypingIndicatorProps, U as UploadFileOptions, L as UploadedComposerAttachment, W as WelcomeScreen, N as WelcomeScreenProps, O as WelcomeSuggestion } from '../WelcomeScreen-B8RrQT6W.js';
 import * as react from 'react';
 import react__default, { ReactNode, ComponentType, Ref, UIEventHandler } from 'react';
 export { F as FollowUpSuggestion } from '../LexicalChatInput-BjzABE9T.js';
 import { A as Attachment, S as SourceReference } from '../message-CBlWVHol.js';
 export { C as ChatMessage, M as MessageData, a as MessageError, b as Participant, P as ParticipantRole, c as SourceTypeConfig, d as SuggestedAction, e as SuggestedActionType } from '../message-CBlWVHol.js';
-export { a as ChatContextValue, b as ChatProvider, c as ChatProviderProps, M as MediaActionContext, i as MediaActionSurface, j as MediaItem, k as MediaLightbox, l as MediaLightboxProps, m as MediaOrigin, R as RenderMediaActions, u as useChatContext, o as useMediaLightbox } from '../index-BD-egO9p.js';
+export { a as ChatContextValue, b as ChatProvider, c as ChatProviderProps, M as MediaActionContext, i as MediaActionSurface, j as MediaItem, k as MediaLightbox, l as MediaLightboxProps, m as MediaOrigin, R as RenderMediaActions, u as useChatContext, o as useMediaLightbox } from '../index-B7JLFK_m.js';
 import { S as StreamingChunk, P as PlanData, f as SubagentChunkData, C as ClarificationData, c as ClarificationAnswer, T as ToolApprovalData, V as VisualizationChunkData, g as VisualizationActionHandler, M as MediaChunkData, h as ChartVisualizationData, i as VisualizationConfig, j as TableVisualizationData, k as CardVisualizationData, K as KpiVisualizationData, l as KpiMetric, m as CodePreviewVisualizationData, F as FormVisualizationData, n as AuthPromptVisualizationData, A as ArtifactChunkData, E as Event, o as EventStatus, p as VisualizationActionEvent } from '../streaming-znIjUNao.js';
 export { q as ArtifactStatus, r as ChunkType, s as EventType, t as FollowupAction, u as KpiBreakdownItem, v as KpiMeter, w as KpiPolarity, x as KpiStatus, O as ObservationEvent, y as PlanningEvent, z as ProgressData, B as StreamingMessage, D as SubTaskData, G as SubtaskEvent, H as ThinkingEvent, I as ToolEvent, J as VisualizationType } from '../streaming-znIjUNao.js';
 import { z, ZodSchema } from 'zod';
@@ -13,9 +13,10 @@ export { B as BrandingData } from '../branding-BQBGqRIV.js';
 export { u as useComposer, g as useMessage } from '../avatar-D_EGMdQK.js';
 
 /**
- * Bottom toolbar row for composers: attach button, an Enter-to-send hint that
- * fades in while the composer is focused (requires `group` on the shell), and
- * a trailing slot for the send/stop button.
+ * Bottom toolbar row for composers: attach, context and skills buttons, host
+ * controls, an Enter-to-send hint and a trailing slot for the send/stop
+ * button. The hint hides in composers 640px wide or narrower, and truncates
+ * before the buttons give way when the row is short of space.
  */
 declare function ComposerToolbar({ onAttachClick, onContextClick, onSkillsClick, startSlot, disabled, hint, showHint, endSlot, className, }: {
     /** Renders the attach (paperclip) button when provided. */
@@ -25,7 +26,7 @@ declare function ComposerToolbar({ onAttachClick, onContextClick, onSkillsClick,
     /** Host controls after the built-in buttons (e.g. a mode switch). */
     startSlot?: ReactNode;
     disabled?: boolean;
-    /** Keyboard hint shown while focused. Pass showHint={false} to hide. */
+    /** Keyboard hint beside the send button. Pass showHint={false} to hide. */
     hint?: string;
     showHint?: boolean;
     /** Send / stop button. */
@@ -664,23 +665,6 @@ interface ToolApprovalPanelProps {
      */
     slots?: ToolApprovalSlots;
 }
-/**
- * Tool approval — rendered as a raised CTA above the composer to communicate
- * that the agent is paused on a decision. Anatomy:
- *
- *   ┌─ Approve action ─ <tool identity> ─────────────────────┐
- *   │  <agent's prompt sentence>                              │
- *   │  [param: value]  [param: value]                         │
- *   │  [ Approve ]  [ Decline ]    ⏎ approve · Esc decline    │
- *   │  Show all details                                       │
- *   └─────────────────────────────────────────────────────────┘
- *
- * With `onApproveStanding`, a third action ("approve and stop asking", in the
- * host's words) sits between Approve and Decline.
- *
- * Buttons and the chat input are slottable via the `slots` prop so host apps
- * can swap in their own brand-aligned components.
- */
 declare function ToolApprovalPanel({ approval, onApprove, onReject, onApproveStanding, standingApprovalLabel, disabled, className, slots, }: ToolApprovalPanelProps): react.JSX.Element;
 
 interface CitationSourcesProps {
@@ -1049,6 +1033,136 @@ declare const kpi_toFraction: typeof toFraction;
 declare namespace kpi {
   export { type kpi_KpiDirection as KpiDirection, type kpi_KpiHeroVisual as KpiHeroVisual, type kpi_KpiTone as KpiTone, type kpi_SparklineGeometry as SparklineGeometry, kpi_arrowDirection as arrowDirection, kpi_balancedColumns as balancedColumns, kpi_changeDirection as changeDirection, kpi_drawableBreakdown as drawableBreakdown, kpi_formatChange as formatChange, kpi_formatFraction as formatFraction, kpi_hasChange as hasChange, kpi_heroVisual as heroVisual, kpi_isTextValue as isTextValue, kpi_metricPolarity as metricPolarity, kpi_metricStatus as metricStatus, kpi_pickHeroIndex as pickHeroIndex, kpi_resolveKpiTone as resolveKpiTone, kpi_sparklineGeometry as sparklineGeometry, kpi_toFraction as toFraction };
 }
+
+/**
+ * Layout for chat pie charts (V4-BUG-011).
+ *
+ * Recharts draws each slice label outside the pie, `PIE_LABEL_OFFSET` px past
+ * the outer radius at the slice's mid angle, anchored so the text runs away
+ * from the centre. Nothing keeps that text inside the SVG, so on a narrow
+ * column (a 358 px chat bubble on a phone, or the extension side panel) a
+ * label on the left or right was cut at the chart edge. `computePieLayout`
+ * checks every label against the chart box and either shrinks the pie until
+ * all labels fit or, when that would make the pie too small, drops the outside
+ * labels and puts "name: pct%" in the legend, which is HTML and wraps.
+ *
+ * Pure TypeScript with no recharts or React import, so both chat renderers use
+ * it: the web app's MUI chart (recharts 3) and this package's chart (recharts
+ * 2). Everything that differs between them (measured width, label font, text
+ * measurer) is an explicit input. The recharts numbers below are the same in
+ * 2.15 and 3.x; the rendered tests read the drawn label positions, so a
+ * recharts change that moves them fails a test.
+ */
+/** Recharts' default distance from the outer radius to a slice label (2.x and 3.x). */
+declare const PIE_LABEL_OFFSET = 20;
+/** Recharts' default PieChart margin on each side (2.x and 3.x). */
+declare const PIE_CHART_MARGIN = 5;
+/** Pie size in legend mode, relative to the plot area recharts leaves after the legend. */
+declare const LEGEND_MODE_RADIUS = "80%";
+/**
+ * Smallest pie radius in legend mode. A long legend that wraps to many lines
+ * would otherwise squeeze the pie to a few dozen px, so the chart grows taller
+ * instead.
+ */
+declare const MIN_LEGEND_MODE_RADIUS = 60;
+interface PieSlice {
+    name: string;
+    value: number;
+}
+declare function pieTotal(slices: PieSlice[]): number;
+/** A slice's share of the total, computed and rounded as recharts' old labels did. */
+declare function piePercentLabel(value: number, total: number): string;
+declare function pieSliceLabel(slice: PieSlice, total: number): string;
+/**
+ * Height of recharts' default bottom legend: items flow left to right and
+ * wrap when the next one does not fit the chart width, and an item wider than
+ * the chart wraps inside itself onto several lines. `measureText` and
+ * `lineHeight` must be the legend's own font: it inherits the chart box's.
+ */
+declare function estimateLegendHeight(width: number, items: string[], measureText: (text: string) => number, lineHeight: number): number;
+interface PieLayoutInput {
+    /** Measured chart width in px, or null before the first measurement. */
+    width: number | null;
+    height: number;
+    slices: PieSlice[];
+    showLegend: boolean;
+    /** Width in px of a label as drawn. */
+    measureText: (text: string) => number;
+    /** Label font size in px; the legend text uses the same font. */
+    fontSize?: number;
+    /** Legend line height in px. Defaults to 1.5 times `fontSize`. */
+    lineHeight?: number;
+}
+interface PieLayout {
+    /** px when labels are drawn, a percentage of the plot area in legend mode. */
+    outerRadius: number | string;
+    showSliceLabels: boolean;
+    /**
+     * Chart height in px: the requested height, or taller in legend mode when
+     * the legend would leave less than `MIN_LEGEND_MODE_RADIUS` for the pie.
+     */
+    height: number;
+}
+/**
+ * The largest radius at which every slice label stays inside a
+ * `width` x `plotHeight` box centred on the pie, or -1 when a label cannot fit
+ * at any radius.
+ */
+declare function maxLabelledRadius(width: number, plotHeight: number, slices: PieSlice[], measureText: (text: string) => number, fontSize?: number): number;
+declare function computePieLayout({ width, height, slices, showLegend, measureText, fontSize, lineHeight, }: PieLayoutInput): PieLayout;
+/**
+ * The share text for one legend entry in legend mode. Recharts (2.x and 3.x)
+ * sorts or reorders legend items, so the share is read from the entry's own
+ * slice (`entry.payload`, whose `value` is the slice value), not by position.
+ */
+declare function pieLegendShare(name: string, payload: unknown, total: number): string;
+/**
+ * A label width measurer: canvas text metrics with a 10% margin when a canvas
+ * is available, otherwise a deliberately wide per-character estimate, so a
+ * guess errs toward the legend.
+ */
+declare function createTextMeasurer(fontSize: number, fontFamily: string): (text: string) => number;
+
+interface PieLabelLayoutOptions {
+    /** False for non-pie charts: nothing is measured and `layout` is null. */
+    enabled: boolean;
+    /** The chart height the config asked for. */
+    height: number;
+    slices: PieSlice[];
+    /** Whether the config shows the legend. */
+    showLegend: boolean;
+    /**
+     * Label font size in rem when the renderer sets one on the chart (the web
+     * app sets 0.875rem on `.recharts-wrapper`). Omitted: the chart box's own
+     * computed font size, which recharts' text inherits.
+     */
+    labelFontSizeRem?: number;
+}
+interface PieLabelLayoutResult {
+    /** Attach to the element that wraps `ResponsiveContainer`. */
+    boxRef: React.RefObject<HTMLDivElement | null>;
+    /** Pass to `ResponsiveContainer`'s `onResize`. */
+    onResize: ((width: number) => void) | undefined;
+    /** Null for non-pie charts. */
+    layout: PieLayout | null;
+    /** Whether outside slice labels are drawn. */
+    showSliceLabels: boolean;
+    /** Whether the legend renders: on in legend mode even when the config turned it off. */
+    showPieLegend: boolean;
+    /** Label text for the slice at `index` (recharts passes `index` to the label callback). */
+    sliceLabel: (index: number | undefined) => string;
+    /**
+     * Legend text for an entry in legend mode, from recharts' legend `value`
+     * (the slice name) and `entry.payload` (the slice).
+     */
+    legendShare: (name: string, payload: unknown) => string;
+}
+/**
+ * Measures a pie chart's box and returns the label layout for it
+ * (V4-BUG-011). Shared by the web app's chart and this package's chart so the
+ * Chrome extension side panel and every package embed get the same fit.
+ */
+declare function usePieLabelLayout({ enabled, height, slices, showLegend, labelFontSizeRem, }: PieLabelLayoutOptions): PieLabelLayoutResult;
 
 interface CodePreviewVisualizationProps {
     data: CodePreviewVisualizationData;
@@ -1424,6 +1538,8 @@ interface PanelContext {
     }): void;
     focus(): void;
     close(): void;
+    /** Focus entered the active panel from `origin`: where closing it returns, when the opener is gone. */
+    noteEntry(origin: EventTarget | null): void;
     container: HTMLDivElement | null;
 }
 declare const useWorkPanel: () => PanelContext | null;
@@ -1501,4 +1617,4 @@ declare function TranscriptFlow({ transcript, chunks, isStreaming, renderText, e
     waitingMark?: ReactNode;
 }): react.JSX.Element;
 
-export { ActionSubmission, ActivityMeter, AgentMark, type ApprovalButtonSlotProps, type ApprovalChatInputSlotProps, ArtifactChunkData, type ArtifactEntry, ArtifactInlineCard, type ArtifactInlineCardProps, ArtifactList, type ArtifactListProps, Attachment, AuthPromptVisualization, type AuthPromptVisualizationProps, CardVisualization, type CardVisualizationProps, ChartVisualization, type ChartVisualizationProps, ChatHeader, type ChatHeaderAction, type ChatHeaderProps, Chevron, CitationSources, type CitationSourcesProps, ClarificationData, ClarificationPanel, type ClarificationPanelProps, CodePreviewVisualization, type CodePreviewVisualizationProps, ComposerToolbar, DispatchMark, Event, EventContent, EventStatus, EventTimeline, type EventTimelineProps, FormVisualization, type FormVisualizationProps, INTERNAL_TOOLS, InlineCitation, type InlineCitationProps, type InteractionActionOutcome, type InteractionActionRequest, InteractionFailure, InteractionProvider, type InteractionRequest, type InteractionSurface, type InteractionTransport, KpiMetric, KpiVisualization, KpiVisualizationData, type KpiVisualizationProps, LoadingDots, type LoadingDotsProps, MediaChunkData, MessageAttachments, type MessageAttachmentsProps, PlanData, PlanTimeline, type PlanTimelineProps, ReasoningPanel, type ReasoningPanelProps, ReasoningStream, type ReasoningStreamProps, type RunOutcome, type RunStep, type RunStepStatus, type RunStepTool, type RunStepToolKind, SourceDetailModal, type SourceDetailModalProps, SourceReference, StatusBadge, StepBlock, type StepBlockProps, StepMark, StreamingChunk, SubagentBody, SubagentChunkData, SubagentGroup, type SubagentGroupProps, SubagentPanel, type SubagentPanelProps, THREAD_LAYOUT, TableVisualization, type TableVisualizationProps, ThinkingIndicator, type ThinkingIndicatorProps, ThreadLayoutProvider, type ThreadLayoutProviderProps, type ThreadLayoutTier, type ThreadLayoutValue, TimeMarker, type TimeMarkerProps, Timeline, TimelineItem, type TimelineItemData, type TimelineItemProps, type TimelineProps, TimelineRow, type TimelineRowProps, ToolApprovalPanel, type ToolApprovalPanelProps, type ToolApprovalSlots, ToolChip, TranscriptFlow, VisualizationActionEvent, VisualizationActionHandler, VisualizationChunkData, VisualizationConfig, type VisualizationEntry, VisualizationRenderer, type VisualizationRendererProps, WorkItemHeader, WorkPanel, WorkPanelActions, WorkPanelLayout, WriteMark, authPromptVisualizationSchema, buildRunSteps, cardVisualizationSchema, chartVisualizationSchema, classifyTier, codePreviewVisualizationSchema, convertChunkToEvent, convertTimelineToEvents, decodeFrame, deriveTier, durationSeconds, formVisualizationSchema, getArtifact, getRegisteredArtifactTypes, getRegisteredTypes, getVisualization, humanizeHandle, humanizeToolName, initials, interactionSchema, isInternalTool, kpi, kpiVisualizationSchema, registerArtifact, registerVisualization, stepsWallClockSeconds, submitVisualizationAction, tableVisualizationSchema, useThreadLayout, useWorkPanel, useWorkPanelTitle };
+export { ActionSubmission, ActivityMeter, AgentMark, type ApprovalButtonSlotProps, type ApprovalChatInputSlotProps, ArtifactChunkData, type ArtifactEntry, ArtifactInlineCard, type ArtifactInlineCardProps, ArtifactList, type ArtifactListProps, Attachment, AuthPromptVisualization, type AuthPromptVisualizationProps, CardVisualization, type CardVisualizationProps, ChartVisualization, type ChartVisualizationProps, ChatHeader, type ChatHeaderAction, type ChatHeaderProps, Chevron, CitationSources, type CitationSourcesProps, ClarificationData, ClarificationPanel, type ClarificationPanelProps, CodePreviewVisualization, type CodePreviewVisualizationProps, ComposerToolbar, DispatchMark, Event, EventContent, EventStatus, EventTimeline, type EventTimelineProps, FormVisualization, type FormVisualizationProps, INTERNAL_TOOLS, InlineCitation, type InlineCitationProps, type InteractionActionOutcome, type InteractionActionRequest, InteractionFailure, InteractionProvider, type InteractionRequest, type InteractionSurface, type InteractionTransport, KpiMetric, KpiVisualization, KpiVisualizationData, type KpiVisualizationProps, LEGEND_MODE_RADIUS, LoadingDots, type LoadingDotsProps, MIN_LEGEND_MODE_RADIUS, MediaChunkData, MessageAttachments, type MessageAttachmentsProps, PIE_CHART_MARGIN, PIE_LABEL_OFFSET, type PieLabelLayoutOptions, type PieLabelLayoutResult, type PieLayout, type PieLayoutInput, type PieSlice, PlanData, PlanTimeline, type PlanTimelineProps, ReasoningPanel, type ReasoningPanelProps, ReasoningStream, type ReasoningStreamProps, type RunOutcome, type RunStep, type RunStepStatus, type RunStepTool, type RunStepToolKind, SourceDetailModal, type SourceDetailModalProps, SourceReference, StatusBadge, StepBlock, type StepBlockProps, StepMark, StreamingChunk, SubagentBody, SubagentChunkData, SubagentGroup, type SubagentGroupProps, SubagentPanel, type SubagentPanelProps, THREAD_LAYOUT, TableVisualization, type TableVisualizationProps, ThinkingIndicator, type ThinkingIndicatorProps, ThreadLayoutProvider, type ThreadLayoutProviderProps, type ThreadLayoutTier, type ThreadLayoutValue, TimeMarker, type TimeMarkerProps, Timeline, TimelineItem, type TimelineItemData, type TimelineItemProps, type TimelineProps, TimelineRow, type TimelineRowProps, ToolApprovalPanel, type ToolApprovalPanelProps, type ToolApprovalSlots, ToolChip, TranscriptFlow, VisualizationActionEvent, VisualizationActionHandler, VisualizationChunkData, VisualizationConfig, type VisualizationEntry, VisualizationRenderer, type VisualizationRendererProps, WorkItemHeader, WorkPanel, WorkPanelActions, WorkPanelLayout, WriteMark, authPromptVisualizationSchema, buildRunSteps, cardVisualizationSchema, chartVisualizationSchema, classifyTier, codePreviewVisualizationSchema, computePieLayout, convertChunkToEvent, convertTimelineToEvents, createTextMeasurer, decodeFrame, deriveTier, durationSeconds, estimateLegendHeight, formVisualizationSchema, getArtifact, getRegisteredArtifactTypes, getRegisteredTypes, getVisualization, humanizeHandle, humanizeToolName, initials, interactionSchema, isInternalTool, kpi, kpiVisualizationSchema, maxLabelledRadius, pieLegendShare, piePercentLabel, pieSliceLabel, pieTotal, registerArtifact, registerVisualization, stepsWallClockSeconds, submitVisualizationAction, tableVisualizationSchema, usePieLabelLayout, useThreadLayout, useWorkPanel, useWorkPanelTitle };

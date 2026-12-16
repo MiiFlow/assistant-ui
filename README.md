@@ -819,4 +819,4 @@ existing result reads, actions and rendering remain available.
 `onVisualizationAction` must return `{ accepted: true }` after delivery is
 accepted, or `{ accepted: false }` / throw on rejection. A `void` handler is no
 longer compatible. The unacknowledged `visualization-form-submit` event fallback
-has been removed; see the Unreleased behavior changes in the CHANGELOG.
+has been removed; see the 0.22.0 behavior changes in the CHANGELOG.
