@@ -51,3 +51,21 @@ export function glideOffPath({
   const high = Math.max(from, target) + 1;
   return scrollTop < low || scrollTop > high;
 }
+
+/** Whether the browser pulled the viewport up from `last` because content got
+ *  shorter: it sits at the bottom, above where it was. */
+export function clampedTo(
+  { scrollTop, scrollHeight, clientHeight }: ScrollBox,
+  last: number,
+): boolean {
+  return scrollTop < last - 1 && scrollTop >= scrollHeight - clientHeight - 1;
+}
+
+/**
+ * Whether the viewport is somewhere the list did not leave it (`expected`),
+ * clamps aside. A move down while following is not a reason to stop: the
+ * bottom is about to absorb it.
+ */
+export function movedByReader(scrollTop: number, expected: number, following: boolean): boolean {
+  return Math.abs(scrollTop - expected) > 1 && !(following && scrollTop > expected);
+}

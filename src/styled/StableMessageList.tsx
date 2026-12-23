@@ -11,10 +11,10 @@ import {
 import type { MessageListProps } from "./MessageList";
 import { cn } from "../utils/cn";
 import { ScrollToBottomButton } from "./ScrollToBottomButton";
-import { glideOffPath, HOLD_POSITION, readScroll } from "./scroll-rules";
+import { clampedTo, glideOffPath, HOLD_POSITION, movedByReader, readScroll } from "./scroll-rules";
 
 type Mode = "initial" | "anchored" | "reading" | "following";
-type Landmark = { id: string; top: number };
+type Landmark = { id: string; top: number; bottom: number };
 /** A programmatic smooth scroll in flight: where it is heading, and the last
  *  position it was seen at (a glide only moves from there toward `target`). */
 type Glide = { target: number; from: number };
@@ -100,23 +100,39 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
         el.scrollHeight - el.clientHeight - el.scrollTop <= JUMP_TO_LATEST_THRESHOLD_PX,
       );
     }, []);
+    // The transcript's height at the last correction or accepted scroll.
+    const lastHeight = useRef(0);
+    // A host can hide a mounted list (`display: none`, as a tab does). It has no
+    // geometry then, and nothing read from it means anything.
+    const shown = useRef(false);
+    const wasHidden = useRef(false);
+    // The frame that will undo a clamp, while one is due.
+    const clampFrame = useRef(0);
+    const isHidden = useCallback(() => {
+      const el = viewport.current;
+      if (el?.clientHeight) shown.current = true;
+      else if (shown.current) wasHidden.current = true;
+      return shown.current && !el?.clientHeight;
+    }, []);
     const captureLandmarks = useCallback(() => {
       const el = viewport.current;
       if (!el) return;
       const top = el.getBoundingClientRect().top;
-      landmarks.current = rows()
-        .filter((row) => row.getBoundingClientRect().bottom > top)
-        .slice(0, 3)
-        .map((row) => ({
-          id: row.dataset.messageId!,
-          top: row.getBoundingClientRect().top - top,
-        }));
+      // Every row, not only those in view: a scroll noticed late lands on rows
+      // whose place from before it is needed (see `takeUnseenScroll`).
+      landmarks.current = rows().map((row) => {
+        const box = row.getBoundingClientRect();
+        return { id: row.dataset.messageId!, top: box.top - top, bottom: box.bottom - top };
+      });
     }, []);
     const capture = useCallback(() => {
       const el = viewport.current;
       if (!el) return;
       captureLandmarks();
-      expectedTop.current = el.scrollTop;
+      // Safari reports a position past the end while it bounces; coming back
+      // from there is not a scroll up.
+      expectedTop.current = Math.min(el.scrollTop, el.scrollHeight - el.clientHeight);
+      lastHeight.current = el.scrollHeight;
       updateJumpVisibility();
     }, [captureLandmarks, updateJumpVisibility]);
 
@@ -151,21 +167,86 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
       settleTimer.current = null;
     };
 
+    // Whether the viewport went up since the last accepted position. The first
+    // frames of a key press scrolling up are still close to the bottom, and
+    // following from there would pull the reader back mid-press.
+    const leavingBottom = (el: HTMLElement) =>
+      el.scrollTop < expectedTop.current - 1 && !clampedTo(el, expectedTop.current);
+
     // After the reader moved the viewport: follow from the bottom (once any
     // pinned reply has outgrown the screen), otherwise hold their place.
     const settleFromPosition = () => {
       const el = viewport.current;
       if (!el) return;
-      const { follow } = readScroll(el, pinTop());
+      const follow = !leavingBottom(el) && readScroll(el, pinTop()).follow;
       mode.current = follow && props.current.autoScroll ? "following" : "reading";
       capture();
+    };
+
+    // Content that got shorter can leave the viewport past its new bottom, and
+    // the browser pulls it back: a move nobody made. Noted as it happens, since
+    // content that grows again before the next correction hides the reason.
+    const noteClamp = useCallback(() => {
+      const el = viewport.current;
+      if (!el || isHidden()) return false;
+      if (!clampedTo(el, glide.current ? glide.current.from : expectedTop.current)) return false;
+      if (glide.current) glide.current.from = el.scrollTop;
+      else expectedTop.current = el.scrollTop;
+      return true;
+    }, [isHidden]);
+
+    // Whether something scrolled the viewport and its scroll event is still to
+    // come: the event waits for the next frame, and a reply can grow before it.
+    const scrolledUnseen = () => {
+      const el = viewport.current;
+      // A send or "Jump to latest" just asked for a new position.
+      if (!el || mode.current === "initial" || glideNext.current) return false;
+      noteClamp();
+      return glide.current
+        ? glideOffPath({ ...glide.current, scrollTop: el.scrollTop })
+        : movedByReader(el.scrollTop, expectedTop.current, mode.current === "following");
+    };
+
+    // Accept that scroll. The layout may already have changed with it, so what
+    // to hold is where the landmarks were, moved by as far as the reader went;
+    // reading them again here would take the change for part of the scroll.
+    const takeUnseenScroll = () => {
+      const el = viewport.current;
+      if (!el) return;
+      const moved = el.scrollTop - expectedTop.current;
+      endGlide();
+      landmarks.current = landmarks.current.map((mark) => ({
+        ...mark,
+        top: mark.top - moved,
+        bottom: mark.bottom - moved,
+      }));
+      // At the bottom as the reader saw it, or as it is now.
+      const { scrollTop, clientHeight } = el;
+      const pin = pinTop();
+      const follow =
+        moved >= 0 &&
+        [lastHeight.current, el.scrollHeight].some(
+          (scrollHeight) => readScroll({ scrollTop, scrollHeight, clientHeight }, pin).follow,
+        );
+      mode.current = follow && props.current.autoScroll ? "following" : "reading";
     };
 
     const correct = useCallback(() => {
       const el = viewport.current;
       const body = content.current;
       const fill = spacer.current;
-      if (!el || !body || !fill) return;
+      if (!el || !body || !fill || isHidden()) return;
+      if (wasHidden.current) {
+        // Back on screen: wherever the browser put the viewport, nobody
+        // scrolled. Go straight to where the mode points.
+        wasHidden.current = false;
+        glideNext.current = false;
+        endGlide();
+        expectedTop.current = el.scrollTop;
+      }
+      // Before anything below moves the viewport or changes its height.
+      const unseen = scrolledUnseen();
+      if (unseen) takeUnseenScroll();
       const anchorId = props.current.scrollAnchorId;
       const peek = pinGap();
       const items = rows();
@@ -227,8 +308,9 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
         }
       } else {
         endGlide();
-        const reference = landmarks.current.find((mark) =>
-          items.some((row) => row.dataset.messageId === mark.id),
+        // The first message in view that is still there.
+        const reference = landmarks.current.find(
+          (mark) => mark.bottom > 0 && items.some((row) => row.dataset.messageId === mark.id),
         );
         const row =
           reference &&
@@ -238,18 +320,27 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
             row.getBoundingClientRect().top - viewportTop - reference.top;
       }
       if (!glide.current) capture();
+      lastHeight.current = el.scrollHeight;
       if (mode.current === "following" && !props.current.autoScroll)
         mode.current = "reading";
+      // Its scroll event will find nothing left to do, this included.
+      if (unseen) loadHistory();
       // eslint-disable-next-line react-hooks/exhaustive-deps -- helpers read refs only
-    }, [capture]);
+    }, [capture, isHidden, noteClamp]);
 
     // The glide stopped. Short of its target with no gesture from the reader
     // (those end the glide in `release`), it was stalled, not taken over.
     // Either way, finish where the current mode points now: exactly, since a
     // glide can come to rest a fraction of a pixel away.
     const settleGlide = () => {
-      if (!glide.current) return;
-      endGlide();
+      const el = viewport.current;
+      if (!glide.current || !el) return;
+      if (isHidden()) return endGlide();
+      if (!scrolledUnseen()) {
+        // Where the glide left the viewport is our own doing.
+        endGlide();
+        expectedTop.current = el.scrollTop;
+      }
       correct();
     };
     function armSettle(ms: number) {
@@ -299,12 +390,38 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
       return () => observer.disconnect();
     }, [children, correct]);
 
+    useLayoutEffect(() => {
+      if (typeof MutationObserver === "undefined" || !content.current) return;
+      const observer = new MutationObserver(() => {
+        if (!noteClamp()) return;
+        // Content that grows back to the same height by the next frame reports
+        // no resize, so nothing else would undo the clamp.
+        cancelAnimationFrame(clampFrame.current);
+        clampFrame.current = requestAnimationFrame(() => {
+          clampFrame.current = 0;
+          correct();
+        });
+      });
+      observer.observe(content.current, { childList: true, characterData: true, subtree: true });
+      return () => {
+        cancelAnimationFrame(clampFrame.current);
+        clampFrame.current = 0;
+        observer.disconnect();
+      };
+    }, [correct, noteClamp]);
+
     // The reader started scrolling. Releasing before the scroll lands keeps a
     // resize correction from snapping them back mid-gesture; scrolling down
     // while following is the one gesture that cannot need releasing.
     const release = (direction: "up" | "down" | "unknown" = "unknown") => {
       endGlide();
-      if (direction === "down" && mode.current === "following") return;
+      if (direction === "down" && mode.current === "following") {
+        if (viewport.current) expectedTop.current = viewport.current.scrollTop;
+        return;
+      }
+      // The browser can move the viewport before a wheel's handler runs, and its
+      // scroll event then finds nothing new: this may already be the bottom.
+      if (direction === "down") return settleFromPosition();
       mode.current = "reading";
       capture();
     };
@@ -380,6 +497,10 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
             if (event.target === event.currentTarget) settleFromPosition();
           }}
           onScroll={() => {
+            if (isHidden()) return;
+            // A clamp's own event can come before the frame that undoes it;
+            // taking the position now would make the clamp the reader's place.
+            if (wasHidden.current || (clampFrame.current && !glide.current)) return correct();
             updateJumpVisibility();
             const el = viewport.current!;
             const current = glide.current;

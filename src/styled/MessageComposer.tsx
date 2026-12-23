@@ -454,6 +454,19 @@ export const MessageComposer = forwardRef<HTMLDivElement, MessageComposerProps>(
       [disabled, isSubmitting, sendBlockedByTurn, isSendPending],
     );
 
+    // Stop leaves the page when the turn ends, and focus would fall to the
+    // page body with it. Keyboard focus moves on to the message box; a tap or
+    // click does not, or stopping on a phone would open its keyboard.
+    const stopButtonRef = useRef<HTMLButtonElement | null>(null);
+    const holdStopButton = useCallback((node: HTMLButtonElement | null) => {
+      const leaving = stopButtonRef.current;
+      stopButtonRef.current = node;
+      // React detaches the ref before removing the element, so its focus is
+      // still readable here; the box takes focus once the removal is done.
+      if (!node && leaving?.matches(":focus-visible"))
+        queueMicrotask(() => inputRef.current?.focus());
+    }, []);
+
     const providers = commandProviders?.length
       ? commandProviders
       : commandProvider
@@ -909,6 +922,7 @@ export const MessageComposer = forwardRef<HTMLDivElement, MessageComposerProps>(
               // Stop comes back once the draft is empty.
               isStreaming && onStopStreaming && !(queue && hasContent) ? (
                 <button
+                  ref={holdStopButton}
                   type="button"
                   onClick={onStopStreaming}
                   aria-label="Stop generating"

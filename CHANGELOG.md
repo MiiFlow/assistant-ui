@@ -21,6 +21,8 @@
 
 ### Fixes
 
+- **A scroll just before new text is kept (`styled/StableMessageList.tsx`, `styled/scroll-rules.ts`)**: a scroll made in the same frame as a change to the reply was undone, because the list repositioned before the scroll event arrived. One press of the up arrow at the bottom now leaves it, instead of being pulled back while the browser animates the move. Wheeling back to the bottom resumes following.
+- **Focus after stopping by keyboard (`styled/MessageComposer.tsx`)**: focus moves to the message box when the stop button goes away instead of falling to the page. Stopping by click or tap behaves as before.
 - **A withdrawn answer is not drawn (`styled/TranscriptFlow.tsx`, `styled/transcript/flow.ts`)**: a transcript text block marked `withdrawn` is skipped, so a draft the server rejected no longer stays above its replacement.
 - **Longer step labels (`styled/transcript/styles.ts`)**: a tool step's label uses the row's full width and wraps to three lines before it is cut; opening the step shows it whole. Failure reasons and the steps inside a specialist are never cut. Text in the transcript and the approval card is at least 12px, with more contrast.
 
