@@ -52,6 +52,45 @@ export function glideOffPath({
   return scrollTop < low || scrollTop > high;
 }
 
+/** Output this much taller than what was last seen is worth pointing at: about
+ *  two lines, more than the "Stopped" and time that close a reply. */
+export const UNSEEN_PX = 64;
+
+// Not even its first line has been seen.
+const NOTHING_SEEN = -UNSEEN_PX - 1;
+
+/** The transcript's end: its last message with whatever a host shows after it. */
+export interface Tail {
+  id: string | undefined;
+  /** How many messages the transcript has. */
+  count: number;
+  height: number;
+  width: number;
+}
+
+/**
+ * How much of the transcript's end the reader has seen, now that it measures
+ * `now` and measured `before` a moment ago. `inView`: the end is on screen.
+ * `own`: the reader opened or closed something.
+ */
+export function seenAfter(
+  seen: Tail | null,
+  before: Tail | null,
+  now: Tail,
+  { inView, own }: { inView: boolean; own: boolean },
+): Tail {
+  if (!seen || !before || inView) return now;
+  const added = now.id !== before.id && now.count > before.count;
+  if (added) return { ...now, height: NOTHING_SEEN };
+  // Rewrapped text and opened details change the height without adding output.
+  const reshaped = own || now.width !== before.width ? now.height - before.height : 0;
+  // A shorter end was replaced or tidied; what grows from here is new.
+  return { ...now, height: Math.max(NOTHING_SEEN, Math.min(seen.height + reshaped, now.height)) };
+}
+
+export const hasUnseenOutput = (seen: Tail, now: Tail): boolean =>
+  now.height > seen.height + UNSEEN_PX;
+
 /** Whether the browser pulled the viewport up from `last` because content got
  *  shorter: it sits at the bottom, above where it was. */
 export function clampedTo(

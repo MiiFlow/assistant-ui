@@ -1,10 +1,12 @@
+import type { MouseEvent } from "react";
+import { useMouseKeepsFocus } from "../hooks/use-mouse-keeps-focus";
 import { cn } from "../utils/cn";
 
 export interface ScrollToBottomButtonProps {
   /** Whether the viewport is at the bottom (hides button when true) */
   isAtBottom: boolean;
   /** Callback to scroll to bottom */
-  onScrollToBottom: () => void;
+  onScrollToBottom: (event: MouseEvent<HTMLButtonElement>) => void;
   /** Additional CSS classes */
   className?: string;
   /** Visible text beside the arrow, e.g. "Jump to latest". Without it the
@@ -27,18 +29,21 @@ export function ScrollToBottomButton({
   className,
   label,
 }: ScrollToBottomButtonProps) {
+  // Pressing it hides it, and a hidden button cannot keep focus.
+  const press = useMouseKeepsFocus();
   return (
     <button
       type="button"
+      {...press}
       onClick={onScrollToBottom}
       inert={isAtBottom}
       tabIndex={isAtBottom ? -1 : undefined}
       aria-label={label ? undefined : "Scroll to bottom"}
       className={cn(
-        "absolute bottom-4 left-1/2 -translate-x-1/2 z-10",
+        "chat-jump absolute bottom-4 left-1/2 -translate-x-1/2 z-10",
         "flex items-center justify-center",
         label ? "h-8 gap-1.5 rounded-full px-3 text-[13px] font-medium" : "w-8 h-8 rounded-full",
-        "bg-[var(--chat-bg,#ffffff)] border border-[var(--chat-border)]",
+        "bg-[var(--chat-surface-raised,#ffffff)] border border-solid border-[color-mix(in_srgb,var(--chat-text)_18%,transparent)]",
         "shadow-subtle hover:shadow-button-hover",
         "text-[var(--chat-text-subtle)] hover:text-[var(--chat-text)]",
         "transition-all duration-200",
@@ -62,7 +67,7 @@ export function ScrollToBottomButton({
         <path d="M12 5v14" />
         <path d="m19 12-7 7-7-7" />
       </svg>
-      {label}
+      {label && <span className="chat-jump-label">{label}</span>}
     </button>
   );
 }

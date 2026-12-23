@@ -21,8 +21,13 @@
 
 ### Fixes
 
+- **"Jump to latest" is readable in dark mode, and shows sooner (`styled/ScrollToBottomButton.tsx`, `styled/StableMessageList.tsx`)**: its background used a token that was never defined, so it stayed white. It uses `--chat-surface-raised`. With `StableMessageList` it now also appears as soon as output the reader has not seen is below the screen; before, only past 800px. In a narrow list it is a round arrow at the side. Pressing it no longer drops focus: a mouse leaves the caret where it was, a keyboard moves to the end of the transcript.
+- **The caret stays in the message box (`composer/LexicalChatInput.tsx`, `styled/MessageComposer.tsx`)**: Escape no longer blurs the editor, and pressing Stop with a mouse no longer takes focus. Escape still closes an open command menu and still reaches the host.
+- **A requested stop is not an error (`styled/transcript/WorkLanes.tsx`)**: steps cut off by the reader's own stop say `labels.stopped` in the quiet colour. `labels.interrupted` stays for replies that failed. A step's chevron no longer wraps onto a line of its own.
+- **Empty rows take no space (`styled/StableMessageList.tsx`)**: a child that renders nothing no longer adds a gap at the end, which let the reader scroll past a pinned question.
+- **Contrast (`styles/tokens.css`)**: the light default of `--chat-text-subtle` goes from 50% to 60% black, 5.7:1 on white.
 - **A scroll just before new text is kept (`styled/StableMessageList.tsx`, `styled/scroll-rules.ts`)**: a scroll made in the same frame as a change to the reply was undone, because the list repositioned before the scroll event arrived. One press of the up arrow at the bottom now leaves it, instead of being pulled back while the browser animates the move. Wheeling back to the bottom resumes following.
-- **Focus after stopping by keyboard (`styled/MessageComposer.tsx`)**: focus moves to the message box when the stop button goes away instead of falling to the page. Stopping by click or tap behaves as before.
+- **Focus after stopping by keyboard (`styled/MessageComposer.tsx`)**: focus moves to the message box when the stop button goes away instead of falling to the page. 
 - **A withdrawn answer is not drawn (`styled/TranscriptFlow.tsx`, `styled/transcript/flow.ts`)**: a transcript text block marked `withdrawn` is skipped, so a draft the server rejected no longer stays above its replacement.
 - **Longer step labels (`styled/transcript/styles.ts`)**: a tool step's label uses the row's full width and wraps to three lines before it is cut; opening the step shows it whole. Failure reasons and the steps inside a specialist are never cut. Text in the transcript and the approval card is at least 12px, with more contrast.
 

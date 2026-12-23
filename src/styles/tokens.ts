@@ -72,7 +72,7 @@ export const chatTokens = {
 
     // Text
     text: "var(--chat-text, #1D2033)",
-    subtle: "var(--chat-text-subtle, rgba(0, 0, 0, 0.5))",
+    subtle: "var(--chat-text-subtle, rgba(0, 0, 0, 0.6))",
     placeholder: "var(--chat-placeholder, rgba(0, 0, 0, 0.4))",
 
     // Status colors

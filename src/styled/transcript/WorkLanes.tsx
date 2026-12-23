@@ -50,7 +50,11 @@ export function failureSummary(text?: string): string {
 	return reason.length > 160 ? `${reason.slice(0, 159).trimEnd()}…` : reason;
 }
 
-function describe(unit: WorkUnit, status: LaneStatus, labels: ActivityLabels) {
+/** A step cut off because the reply was stopped is not a failure, and does not
+ *  read as one; it says what the reply's own last line says. */
+const cutOff = (run: RunStatus, labels: ActivityLabels) => (run === "stopped" ? labels.stopped : labels.interrupted);
+
+function describe(unit: WorkUnit, status: LaneStatus, run: RunStatus, labels: ActivityLabels) {
 	if (unit.kind === "subagent") {
 		const data = unit.data;
 		const calls = specialistCalls(data);
@@ -61,7 +65,7 @@ function describe(unit: WorkUnit, status: LaneStatus, labels: ActivityLabels) {
 				: status === "failed"
 					? failureSummary(data.result) || labels.stepFailed
 					: status === "interrupted"
-						? labels.interrupted
+						? cutOff(run, labels)
 						: status === "waiting"
 							? labels.awaitingApproval
 							: current
@@ -77,7 +81,7 @@ function describe(unit: WorkUnit, status: LaneStatus, labels: ActivityLabels) {
 		? failureSummary(chunk.content) || labels.stepFailed
 		: approvalLabel ?? (
 			status === "interrupted"
-				? labels.interrupted
+				? cutOff(run, labels)
 				: status === "waiting"
 					? labels.awaitingApproval
 					: status === "queued"
@@ -165,6 +169,8 @@ interface LineView {
 	status: LaneStatus;
 	/** Some of the lookups the line stands for failed. */
 	partial?: boolean;
+	/** Cut off because the reply was stopped. */
+	stopped?: boolean;
 }
 
 /** One line, and what it opens to. */
@@ -210,6 +216,7 @@ function Line({
 			data-live={live ? "" : undefined}
 			data-lead={lead ? "" : undefined}
 			data-partial={shown.partial ? "" : undefined}
+			data-stopped={shown.stopped ? "" : undefined}
 			data-arrived={arriving ? "" : undefined}
 		>
 			<button
@@ -248,7 +255,7 @@ function Lane({ unit, run, now, labels, animate, marked, note, detail = false }:
 	const resolveActivity = useToolActivity();
 	const activity = unit.kind === "tool" ? resolveActivity(unit.chunk) : undefined;
 	const status = laneStatus(unit, run, activity);
-	const { title, action } = describe(unit, status, labels);
+	const { title, action } = describe(unit, status, run, labels);
 	const seconds = activity ? undefined : laneSeconds(unit, status, now);
 	const running = status === "running";
 	const time =
@@ -261,7 +268,7 @@ function Lane({ unit, run, now, labels, animate, marked, note, detail = false }:
 				: detail
 					? formatDuration(seconds)
 					: undefined;
-	const view = { title: activity?.title ?? title, action: activity?.label ?? action, status };
+	const view = { title: activity?.title ?? title, action: activity?.label ?? action, status, stopped: !activity && status === "interrupted" && run === "stopped" };
 	return (
 		<Line
 			view={{ ...view, key: `${status}|${view.title}|${view.action}` }}
@@ -298,14 +305,14 @@ function LookupLine({ units, run, now, labels, animate, marked, note }: LineProp
 	const subjectStatus = states[units.indexOf(subject)]!;
 	const status: LaneStatus =
 		!running.length && states.includes("interrupted") ? "interrupted" : subjectStatus;
-	const said = describe(subject, subjectStatus, labels);
+	const said = describe(subject, subjectStatus, run, labels);
 	const others = (running.length || units.length) - 1;
 	const title = others > 0 ? labels.andMore(said.title, others) : said.title;
-	const action = !only && failed ? labels.someFailed(failed) : status === subjectStatus ? said.action : labels.interrupted;
+	const action = !only && failed ? labels.someFailed(failed) : status === subjectStatus ? said.action : cutOff(run, labels);
 	const longest = Math.max(0, ...running.map((unit) => laneSeconds(unit, "running", now) ?? 0));
 	return (
 		<Line
-			view={{ key: `${status}|${title}|${action}`, title, action, status, partial: !only && failed > 0 && status === "done" }}
+			view={{ key: `${status}|${title}|${action}`, title, action, status, partial: !only && failed > 0 && status === "done", stopped: status === "interrupted" && run === "stopped" && (only || !failed) }}
 			animate={animate}
 			marked={marked}
 			note={note}

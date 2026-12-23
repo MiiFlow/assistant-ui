@@ -62,7 +62,7 @@
 
 	/* Text colors */
 	--chat-text: #1d2033;
-	--chat-text-subtle: rgba(0, 0, 0, 0.5);
+	--chat-text-subtle: rgba(0, 0, 0, 0.6);
 	--chat-placeholder: rgba(0, 0, 0, 0.4);
 
 	/* Typography */

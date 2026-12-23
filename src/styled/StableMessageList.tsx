@@ -11,7 +11,17 @@ import {
 import type { MessageListProps } from "./MessageList";
 import { cn } from "../utils/cn";
 import { ScrollToBottomButton } from "./ScrollToBottomButton";
-import { clampedTo, glideOffPath, HOLD_POSITION, movedByReader, readScroll } from "./scroll-rules";
+import {
+  clampedTo,
+  EDGE_PX,
+  glideOffPath,
+  hasUnseenOutput,
+  HOLD_POSITION,
+  movedByReader,
+  readScroll,
+  seenAfter,
+  type Tail,
+} from "./scroll-rules";
 
 type Mode = "initial" | "anchored" | "reading" | "following";
 type Landmark = { id: string; top: number; bottom: number };
@@ -32,12 +42,22 @@ const SCROLL_KEYS: Record<string, "up" | "down"> = {
 // The first frame can take longer to arrive.
 const GLIDE_SETTLE_MS = 150;
 const GLIDE_START_MS = 300;
+// "Jump to latest" shows this far from the end, or sooner when output the
+// reader has not seen is below.
 const JUMP_TO_LATEST_THRESHOLD_PX = 800;
 
 const prefers = (query: string) =>
   typeof window !== "undefined" &&
   typeof window.matchMedia === "function" &&
   window.matchMedia(query).matches;
+
+/** The box around an element's contents, without space it only reserves. */
+function contentBox(el: Element): DOMRect {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const box = range.getBoundingClientRect?.();
+  return box?.height ? box : el.getBoundingClientRect();
+}
 
 /** One owner for positioning, prepends, and delayed layout. Opt-in so existing
  * package consumers retain the original scroller's contract.
@@ -63,6 +83,7 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
     const viewport = useRef<HTMLDivElement | null>(null);
     const content = useRef<HTMLDivElement | null>(null);
     const spacer = useRef<HTMLDivElement | null>(null);
+    const endOfList = useRef<HTMLSpanElement | null>(null);
     const mode = useRef<Mode>("initial");
     const lastAnchor = useRef<string | null>(null);
     const landmarks = useRef<Landmark[]>([]);
@@ -93,11 +114,49 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
           ":scope > [data-message-id]",
         ) ?? [],
       );
+    // How much of the transcript's end has been on screen, and its last size.
+    const seenTail = useRef<Tail | null>(null);
+    const lastTail = useRef<Tail | null>(null);
+    // The next resize is content the reader opened or closed, not new output.
+    const ownResize = useRef(false);
     const updateJumpVisibility = useCallback(() => {
       const el = viewport.current;
       if (!el) return;
+      let unseen = false;
+      const messages = rows();
+      const last = messages[messages.length - 1];
+      if (last) {
+        // What the message says, not its row: a live reply's row reserves a
+        // screen, and does not grow while the text fills it.
+        const box = contentBox(last.firstElementChild ?? last);
+        let end = box.bottom;
+        let height = box.height;
+        // A host's own rows after the messages (a plan to approve, an error)
+        // are part of the end; most of the time they are empty.
+        for (let next = last.nextElementSibling; next && next !== spacer.current; next = next.nextElementSibling) {
+          const row = next.getBoundingClientRect();
+          if (!row.height) continue;
+          end = Math.max(end, row.bottom);
+          height += row.height;
+        }
+        const now: Tail = {
+          id: last.dataset.messageId,
+          count: messages.length,
+          height,
+          width: el.clientWidth,
+        };
+        seenTail.current = seenAfter(seenTail.current, lastTail.current, now, {
+          inView: end - el.getBoundingClientRect().bottom <= EDGE_PX,
+          own: ownResize.current,
+        });
+        lastTail.current = now;
+        // A glide is still on its way to what was sent, or to the end.
+        unseen =
+          !glide.current && mode.current !== "following" && hasUnseenOutput(seenTail.current, now);
+      }
       setWithinJumpThreshold(
-        el.scrollHeight - el.clientHeight - el.scrollTop <= JUMP_TO_LATEST_THRESHOLD_PX,
+        !unseen &&
+          el.scrollHeight - el.clientHeight - el.scrollTop <= JUMP_TO_LATEST_THRESHOLD_PX,
       );
     }, []);
     // The transcript's height at the last correction or accepted scroll.
@@ -320,6 +379,7 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
             row.getBoundingClientRect().top - viewportTop - reference.top;
       }
       if (!glide.current) capture();
+      ownResize.current = false;
       lastHeight.current = el.scrollHeight;
       if (mode.current === "following" && !props.current.autoScroll)
         mode.current = "reading";
@@ -368,7 +428,10 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
     useLayoutEffect(() => {
       const el = viewport.current;
       if (!el) return;
-      const hold = () => release();
+      const hold = () => {
+        release();
+        ownResize.current = true;
+      };
       el.addEventListener("scrollend", settleGlide);
       el.addEventListener(HOLD_POSITION, hold);
       return () => {
@@ -558,6 +621,9 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
               <div
                 key={child.key}
                 data-message-id={child.props["data-message-id"]}
+                // A host's slot with nothing in it takes no gap either; those
+                // gaps would let the reader scroll past a pinned question.
+                className="empty:hidden"
               >
                 {child}
               </div>
@@ -567,18 +633,29 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
               aria-hidden="true"
               style={{ height: 0, marginTop: -24, flexShrink: 0 }}
             />
+            {/* Out of the flow, so it needs a place: the end, inside the padding. */}
+            <span ref={endOfList} tabIndex={-1} className="sr-only" style={{ bottom: 1 }}>
+              End of the conversation
+            </span>
           </div>
         </div>
         {showScrollToBottom && (
-          <ScrollToBottomButton
-            label="Jump to latest"
-            isAtBottom={withinJumpThreshold}
-            onScrollToBottom={() => {
-              mode.current = "following";
-              glideNext.current = true;
-              correct();
-            }}
-          />
+          <div className="chat-jump-layer">
+            <ScrollToBottomButton
+              label="Jump to latest"
+              isAtBottom={withinJumpThreshold}
+              onScrollToBottom={(event) => {
+                // The button goes away. A keyboard reader carries on from the
+                // end, where they asked to be: the next Tab leaves the list,
+                // not back up to its first control.
+                if (event.currentTarget.matches(":focus-visible"))
+                  endOfList.current?.focus({ preventScroll: true });
+                mode.current = "following";
+                glideNext.current = true;
+                correct();
+              }}
+            />
+          </div>
         )}
       </div>
     );

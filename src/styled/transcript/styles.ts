@@ -28,20 +28,21 @@ position:relative;min-width:0;font-family:var(--chat-font-family,inherit)}
 .mf-tx-lane-row{display:grid;grid-template-columns:28px minmax(0,1fr);align-items:start;width:100%;min-height:28px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--mf-tx-muted);font:inherit;font-size:14px;line-height:22px;text-align:left}
 button.mf-tx-lane-row{cursor:pointer}
 .mf-tx-slot{width:18px;height:28px;display:grid;place-items:center}
-.mf-tx-lane-text{display:block;min-width:0;padding:3px 0;overflow-wrap:anywhere}
+/* The chevron takes no width of its own, so it never wraps onto a line alone. */
+.mf-tx-lane-text{display:block;min-width:0;padding:3px 19px 3px 0;overflow-wrap:anywhere}
 .mf-tx-lane-title[data-lead]{font-weight:600;color:var(--chat-text)}
 .mf-tx-lane-title[data-lead]+.mf-tx-lane-act{padding-left:4px}
 /* A specialist's row changes its words many times; it keeps one line, so the rows below stay put. */
 .mf-tx-lane[data-lead]:not([data-status="failed"]):not([data-status="interrupted"])>.mf-tx-lane-row .mf-tx-lane-text{display:flex;white-space:pre}
 .mf-tx-lane[data-lead]:not([data-status="failed"]):not([data-status="interrupted"])>.mf-tx-lane-row .mf-tx-lane-act{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.mf-tx-lane:is([data-status="failed"],[data-status="interrupted"],[data-partial])>.mf-tx-lane-row .mf-tx-lane-act,.mf-tx-tail[data-failed]{color:var(--chat-error)}
+.mf-tx-lane:is([data-status="failed"],[data-status="interrupted"]:not([data-stopped]),[data-partial])>.mf-tx-lane-row .mf-tx-lane-act,.mf-tx-tail[data-failed]{color:var(--chat-error)}
 .mf-tx-note{font-size:14px;color:var(--mf-tx-muted)}
 .mf-tx-lane-time{font-variant-numeric:tabular-nums}
 .mf-tx-tag{font-size:12px;font-weight:600;padding:1px 6px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--mf-tx-rule)}
-.mf-tx-chev{display:inline-flex;align-items:center;flex-shrink:0;margin-left:8px;vertical-align:-1px;transition:transform 180ms var(--mf-tx-ease)}
+.mf-tx-chev{display:inline-flex;align-items:center;flex-shrink:0;margin:0 -19px 0 8px;vertical-align:-1px;transition:transform 180ms var(--mf-tx-ease)}
 [aria-expanded="true"]>.mf-tx-lane-text>.mf-tx-chev{transform:rotate(90deg)}
 @media (hover:hover){button.mf-tx-lane-row:hover{color:var(--chat-text)}}
-@media (pointer:coarse){button.mf-tx-lane-row{min-height:44px}button.mf-tx-lane-row .mf-tx-slot{height:44px}button.mf-tx-lane-row .mf-tx-lane-text{padding:11px 0}}
+@media (pointer:coarse){button.mf-tx-lane-row{min-height:44px}button.mf-tx-lane-row .mf-tx-slot{height:44px}button.mf-tx-lane-row .mf-tx-lane-text{padding:11px 19px 11px 0}}
 .mf-tx-folded{margin-bottom:6px;grid-template-columns:minmax(0,1fr)}
 .mf-tx-folded .mf-tx-slot{display:none}
 

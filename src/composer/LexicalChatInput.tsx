@@ -17,7 +17,9 @@ import {
   $isRangeSelection,
   CLEAR_HISTORY_COMMAND,
   COMMAND_PRIORITY_HIGH,
+  COMMAND_PRIORITY_LOW,
   KEY_ENTER_COMMAND,
+  KEY_ESCAPE_COMMAND,
   type EditorState,
   type LexicalEditor,
   type LexicalNode,
@@ -346,6 +348,19 @@ function ChatInputBody({
       COMMAND_PRIORITY_HIGH,
     );
   }, [editor, submit, submitOnEnter]);
+
+  // Lexical's own Escape blurs the editor, and what is typed next goes nowhere.
+  // An open command menu still closes on it, and the key still reaches the
+  // host, so a dialog around the editor closes as usual.
+  useEffect(
+    () =>
+      editor.registerCommand(
+        KEY_ESCAPE_COMMAND,
+        () => openCommandMenus.current.size === 0,
+        COMMAND_PRIORITY_LOW,
+      ),
+    [editor],
+  );
 
   const handleCommandMenuStateChange = useCallback(
     (isOpen: boolean, trigger: string) => {

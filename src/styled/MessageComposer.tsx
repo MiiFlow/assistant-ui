@@ -18,6 +18,7 @@ import {
   AlertCircle,
   Square,
 } from "lucide-react";
+import { useMouseKeepsFocus } from "../hooks/use-mouse-keeps-focus";
 import { cn } from "../utils/cn";
 import {
   LexicalChatInput,
@@ -455,8 +456,10 @@ export const MessageComposer = forwardRef<HTMLDivElement, MessageComposerProps>(
     );
 
     // Stop leaves the page when the turn ends, and focus would fall to the
-    // page body with it. Keyboard focus moves on to the message box; a tap or
-    // click does not, or stopping on a phone would open its keyboard.
+    // page body with it. Keyboard focus moves on to the message box; a tap
+    // does not, or stopping on a phone would open its keyboard. A mouse press
+    // never takes focus, so the caret stays where it was.
+    const stopPress = useMouseKeepsFocus();
     const stopButtonRef = useRef<HTMLButtonElement | null>(null);
     const holdStopButton = useCallback((node: HTMLButtonElement | null) => {
       const leaving = stopButtonRef.current;
@@ -925,6 +928,7 @@ export const MessageComposer = forwardRef<HTMLDivElement, MessageComposerProps>(
                   ref={holdStopButton}
                   type="button"
                   onClick={onStopStreaming}
+                  {...stopPress}
                   aria-label="Stop generating"
                   data-chat-send=""
                   className="chat-composer-action"
