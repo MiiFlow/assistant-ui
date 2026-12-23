@@ -58,6 +58,8 @@ export interface RunStepTool {
 	name: string;
 	/** LLM-written prose, falling back to the humanized slug ("Render table"). */
 	label: string;
+	/** What the call is doing, for a person; shown while it runs. */
+	activeLabel?: string;
 	/** True when the call carried no description, so `label` was derived from the slug. */
 	isSlugOnly: boolean;
 	/** Read, write, or undeclared. Drives the mark and the chip's weight. */

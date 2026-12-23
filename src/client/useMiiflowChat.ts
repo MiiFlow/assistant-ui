@@ -212,6 +212,8 @@ interface AccumulatedChunk {
   content: string;
   toolName?: string;
   toolDescription?: string;
+  toolActive?: string | null;
+  toolHidden?: boolean;
   status?: string;
   success?: boolean;
   subtaskId?: number;
@@ -846,6 +848,8 @@ export async function parseSSEStream(
                     status,
                     toolDescription:
                       toolDescription || nested[toolIdx].toolDescription,
+                    toolActive: parsed.tool_active,
+                    toolHidden: parsed.tool_hidden,
                   };
                 } else {
                   nested.push({
@@ -855,6 +859,8 @@ export async function parseSSEStream(
                     toolCallId: parsed.tool_call_id,
                     toolArgs: parsed.tool_args,
                     toolDescription,
+                    toolActive: parsed.tool_active,
+                    toolHidden: parsed.tool_hidden,
                     status,
                   });
                 }

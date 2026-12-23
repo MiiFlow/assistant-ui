@@ -26,7 +26,7 @@ export type FlowItem =
 
 function toolUnit(block: TranscriptBlock): WorkUnit | null {
 	const chunk = block.chunk;
-	if (!chunk || isInternalTool(chunk.toolName)) return null;
+	if (!chunk || chunk.toolHidden || isInternalTool(chunk.toolName)) return null;
 	return {
 		id: block.id,
 		kind: "tool",
@@ -94,7 +94,7 @@ export function buildFlow(
 ): FlowItem[] {
 	const items: FlowItem[] = [];
 	blocks.forEach((block, index) => {
-		if (!include(index)) return;
+		if (block.withdrawn || !include(index)) return;
 		if (block.kind === "text" || block.kind === "reasoning") {
 			items.push(
 				block.kind === "text"
@@ -117,5 +117,5 @@ export function buildFlow(
 
 /** Tool calls a specialist made, excluding machinery. */
 export function specialistCalls(data: SubagentChunkData): StreamingChunk[] {
-	return (data.nestedChunks ?? []).filter((c) => c.type === "tool" && !isInternalTool(c.toolName));
+	return (data.nestedChunks ?? []).filter((c) => c.type === "tool" && !c.toolHidden && !isInternalTool(c.toolName));
 }

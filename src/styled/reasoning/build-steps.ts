@@ -202,7 +202,7 @@ export function buildRunSteps(
 		}
 
 		if (chunk.type === "tool") {
-			if (isInternalTool(chunk.toolName)) return;
+			if (chunk.toolHidden || isInternalTool(chunk.toolName)) return;
 
 			// No thought preceded this call — give it a text-less step rather
 			// than attaching it to whatever came before.
@@ -225,6 +225,7 @@ export function buildRunSteps(
 				id: chunk.toolCallId || `${chunk.toolName ?? "tool"}-${index}`,
 				name: chunk.toolName || "Tool call",
 				label: hasDescription ? description! : humanizeToolName(chunk.toolName),
+				activeLabel: chunk.toolActive ?? undefined,
 				isSlugOnly: !hasDescription,
 				kind: toolKind(chunk),
 				status: toolStatus(chunk),

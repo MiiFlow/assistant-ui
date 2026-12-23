@@ -31,7 +31,7 @@ const KEYFRAME_CONTENT = `
 .mf-tool-mark{transition:transform 220ms cubic-bezier(.16,1,.3,1);transform-origin:50% 62%;will-change:transform}
 .mf-tool-row:hover .mf-tool-mark{transform:rotate(-9deg) scale(1.08)}
 .mf-focus{outline:none}
-.mf-focus:focus-visible{outline:2px solid color-mix(in srgb,var(--chat-text) 45%,transparent);outline-offset:2px;border-radius:6px}
+.mf-focus:focus-visible{outline:2px solid color-mix(in srgb,var(--chat-text) 60%,transparent);outline-offset:2px;border-radius:6px}
 @media (prefers-reduced-motion:reduce){.mf-row-enter{animation:none}.mf-chip{animation:none!important}.mf-step{animation:none!important}.mf-pip-ring{animation:none!important}.mf-tool-mark{transition:none}.mf-tool-row:hover .mf-tool-mark{transform:none}}
 ${TRANSCRIPT_CSS}`;
 

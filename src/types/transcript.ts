@@ -9,6 +9,8 @@ export interface TranscriptBlock {
   textDelta?: string;
   step?: number | string;
   interrupted?: boolean;
+  /** An answer the server took back and is rewriting: never drawn. */
+  withdrawn?: boolean;
   /** Set on completion; ordinary speech remains text. */
   isFinal?: boolean;
   chunk?: StreamingChunk;

@@ -615,7 +615,7 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 			return null;
 		};
 
-        const referenceText = transcript ? transcript.blocks.filter((b) => b.kind === "text").map((b) => b.text || "").join("\n") + "\n" + (placedText || "") : placedText || "";
+        const referenceText = transcript ? transcript.blocks.filter((b) => b.kind === "text" && !b.withdrawn).map((b) => b.text || "").join("\n") + "\n" + (placedText || "") : placedText || "";
 		// An artifact whose marker the text resolves renders inline (above);
 		// only the rest keep the card list under the answer, so a placed card
 		// is never drawn twice. The transcript's text blocks render through the

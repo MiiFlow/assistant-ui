@@ -180,19 +180,19 @@ export function TranscriptFlow({
 	// retain their last uninterrupted speech block as the answer.
 	const explicitFinal = transcript.blocks.some((b) => b.isFinal);
 	const lastText = transcript.blocks.reduce((last, b, i) =>
-		b.kind === "text" && !b.interrupted ? i : last, -1);
+		b.kind === "text" && !b.interrupted && !b.withdrawn ? i : last, -1);
 	// A failed run has an answer only when the server marked one: a turn the
 	// loop halted still answers (its wrap-up), and that answer stands as the
 	// conclusion under the work, as a completed run's does. The header keeps
 	// saying the run failed.
 	const isAnswer = (index: number) => {
 		const block = transcript.blocks[index];
-		if (block.kind !== "text" || block.interrupted) return false;
+		if (block.kind !== "text" || block.interrupted || block.withdrawn) return false;
 		if (status === "failed") return !!block.isFinal;
 		return status === "completed" && (explicitFinal ? !!block.isFinal : index === lastText);
 	};
 	const hasAnswer = transcript.blocks.some((_, index) => isAnswer(index));
-	const hasWork = transcript.blocks.some((_, index) => !isAnswer(index));
+	const hasWork = transcript.blocks.some((block, index) => !block.withdrawn && !block.chunk?.toolHidden && !isAnswer(index));
 	const canFold = status === "completed" && hasAnswer && hasWork && !backgroundActive && !backgroundNeedsAttention;
 	const workOpen = expanded ?? (!canFold || keepOpen);
 

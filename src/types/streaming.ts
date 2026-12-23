@@ -544,6 +544,12 @@ export interface StreamingChunk {
    *  when a turn runs several calls of the same tool in parallel. */
   toolCallId?: string;
   toolDescription?: string;
+  /** What to call the step while it runs ("Searching the web for ..."). */
+  toolActive?: string | null;
+  /** What to call it once it succeeded. Absent when the server cannot vouch for it. */
+  toolDone?: string | null;
+  /** The agent's own bookkeeping: never drawn. */
+  toolHidden?: boolean;
   toolArgs?: Record<string, unknown>;
   success?: boolean;
   status?: "planned" | "executing" | "completed";

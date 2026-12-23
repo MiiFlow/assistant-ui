@@ -45,11 +45,12 @@ export function failureSummary(text?: string): string {
 			.split("\n")
 			.map((l) => l.trim())
 			.find((l) => l.length > 0) ?? "";
-	return line
-		.replace(/^Tool execution failed:\s*/i, "")
-		.replace(/^Tool '[^']+' failed:\s*/i, "")
-		.slice(0, 160);
+	const reason = line.replace(/^Tool execution failed:\s*/i, "").replace(/^Tool '[^']+' failed:\s*/i, "");
+	return reason.length > 160 ? `${reason.slice(0, 159).trimEnd()}…` : reason;
 }
+
+/** Whether the server gave the step words for a person. */
+const isLabelled = (chunk: WorkUnit["chunk"]) => !!(chunk.toolActive || chunk.toolDone);
 
 function describe(unit: WorkUnit, status: LaneStatus, labels: ActivityLabels) {
 	if (unit.kind === "subagent") {
@@ -66,9 +67,10 @@ function describe(unit: WorkUnit, status: LaneStatus, labels: ActivityLabels) {
 						: status === "waiting"
 							? labels.awaitingApproval
 							: current
-								? current.toolDescription || humanizeToolName(current.toolName)
-								: labels.queued;
-		return { title: humanizeHandle(data.subagentType), handle: data.subagentType, action };
+								? current.toolActive || current.toolDescription || humanizeToolName(current.toolName)
+								: status === "running" ? labels.working : labels.queued;
+		const title = humanizeHandle(data.subagentType);
+		return { title, handle: `${title}: ${action}`, action };
 	}
 	const chunk = unit.chunk;
 	const approvalLabel = chunk.approvalOutcome === "approved"
@@ -85,22 +87,52 @@ function describe(unit: WorkUnit, status: LaneStatus, labels: ActivityLabels) {
 						? labels.queued
 						: ""
 	);
+	// Only a running step is said to be under way, and only one that came back
+	// is said to have happened; every other state keeps the plain phrase.
+	const said = status === "running" ? chunk.toolActive : status === "done" ? chunk.toolDone : null;
+	const title = said || chunk.toolDescription || humanizeToolName(chunk.toolName);
 	return {
-		title: chunk.toolDescription || humanizeToolName(chunk.toolName),
-		handle: chunk.toolName ?? "",
+		title,
+		// Hover reads a cut-off label in full; the code name is for a step without one.
+		handle: isLabelled(chunk) ? title : chunk.toolName ?? "",
 		action,
 	};
 }
 
+/** What a labelled step was asked, in words: "Campaigns: Brand, PMax · Window: 7d". */
+function askedFor(args: Record<string, unknown> | undefined): string {
+	return Object.entries(args ?? {})
+		.map(([key, value]) => {
+			const values = (Array.isArray(value) ? value : [value]).filter(
+				(v) => (typeof v === "string" && v.trim()) || typeof v === "number" || typeof v === "boolean",
+			);
+			// Ids and the call's own description say nothing to a reader.
+			if (!values.length || key.startsWith("_") || /(^|_)ids?$/i.test(key)) return "";
+			const text = values.map((v) => (v === true ? "yes" : v === false ? "no" : String(v))).join(", ");
+			return `${humanizeToolName(key)}: ${text.length > 120 ? `${text.slice(0, 120)}…` : text}`;
+		})
+		.filter(Boolean)
+		.slice(0, 6)
+		.join(" · ");
+}
+
 function ToolOutput({ unit, status }: { unit: WorkUnit; status: LaneStatus }) {
 	const { toolName, toolArgs, content } = unit.chunk;
+	const labelled = isLabelled(unit.chunk);
 	const args = toolArgs && Object.keys(toolArgs).length > 0 ? JSON.stringify(toolArgs) : "";
+	const asked = labelled ? askedFor(toolArgs) : "";
+	const pending = status === "running" || status === "queued";
 	return (
 		<div className="mf-tx-term">
-			<span>{`$ ${toolName ?? ""}${args ? ` ${args.length > 400 ? `${args.slice(0, 400)}…` : args}` : ""}`}</span>
-			{"\n"}
+			{asked && <><span className="mf-tx-term-args">{asked}</span>{"\n"}</>}
+			{!labelled && (
+				<>
+					<span>{`$ ${toolName ?? ""}${args ? ` ${args.length > 400 ? `${args.slice(0, 400)}…` : args}` : ""}`}</span>
+					{"\n"}
+				</>
+			)}
 			<span className="mf-tx-term-out">
-				{content ? stripCitationMarkers(content).trim() || "No result." : status === "running" || status === "queued" ? "…" : "No result."}
+				{content ? stripCitationMarkers(content).trim() || "No result." : pending ? "The result appears here when this step finishes." : "No result."}
 			</span>
 		</div>
 	);
@@ -163,7 +195,7 @@ function Lane({
 			</button>
 			{open && (
 				<div className="mf-tx-lane-body">
-					{activity?.details ?? (unit.kind === "subagent" ? <SubagentBody data={unit.data} /> : <ToolOutput unit={unit} status={status} />)}
+					{activity?.details ?? (unit.kind === "subagent" ? <SubagentBody data={unit.data} interrupted={status === "interrupted"} /> : <ToolOutput unit={unit} status={status} />)}
 				</div>
 			)}
 		</div>

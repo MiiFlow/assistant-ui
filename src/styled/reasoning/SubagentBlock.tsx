@@ -3,6 +3,7 @@ import { MarkdownContent } from "../MarkdownContent";
 import { ink } from "./atoms";
 import { buildRunSteps } from "./build-steps";
 import { ToolChip } from "./ToolChip";
+import type { RunOutcome } from "./types";
 
 /**
  * Turn an LLM-facing handle ("google_ads_specialist") into a human label
@@ -38,6 +39,8 @@ export function initials(handle: string): string {
 		.join("");
 }
 
+const STOPPED: RunOutcome = { outcome: "halted", ok: false, stopped: true };
+
 /**
  * The nested work one specialist did: its steps, its tool chips, its answer.
  *
@@ -46,9 +49,16 @@ export function initials(handle: string): string {
  * dispatched one specialist or gathered five. Splitting them is what stops the
  * single-dispatch case being a second implementation of the group.
  */
-export function SubagentBody({ data }: { data: SubagentChunkData }) {
-	const isRunning = data.status === "running";
-	const nested = buildRunSteps(data.nestedChunks, isRunning);
+export function SubagentBody({
+	data,
+	interrupted = false,
+}: {
+	data: SubagentChunkData;
+	/** The run ended under it: its open steps stopped, whatever its own status says. */
+	interrupted?: boolean;
+}) {
+	const isRunning = data.status === "running" && !interrupted;
+	const nested = buildRunSteps(data.nestedChunks, isRunning, interrupted ? STOPPED : undefined);
 
 	return (
 		<div style={{ display: "flex", flexDirection: "column", gap: 9, minWidth: 0 }}>
@@ -93,7 +103,7 @@ export function SubagentBody({ data }: { data: SubagentChunkData }) {
 			)}
 
 			{nested.length === 0 && !data.result && (
-				<span style={{ fontSize: 12.5, color: ink(38) }}>
+				<span style={{ fontSize: 12.5, color: ink(74) }}>
 					{isRunning ? "Starting up" : "No steps recorded"}
 				</span>
 			)}

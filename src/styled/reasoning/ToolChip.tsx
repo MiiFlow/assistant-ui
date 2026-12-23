@@ -63,34 +63,34 @@ export function ToolChip({ tool }: { tool: RunStepTool }) {
 				// Warning, not error: the call did not fail, its outcome is
 				// unknown. A muted amber reads as "unresolved" rather than "bad".
 				fill: "color-mix(in srgb, var(--chat-warning, #b45309) 7%, transparent)",
-				label: "color-mix(in srgb, var(--chat-warning, #b45309) 82%, var(--chat-text))",
-				figure: "color-mix(in srgb, var(--chat-warning, #b45309) 50%, transparent)",
+				label: "color-mix(in srgb, var(--chat-warning, #b45309) 50%, var(--chat-text))",
+				figure: "color-mix(in srgb, var(--chat-warning, #b45309) 50%, var(--chat-text))",
 			}
 		: isFailed
 		? {
 				fill: "color-mix(in srgb, var(--chat-error) 8%, transparent)",
 				label: "color-mix(in srgb, var(--chat-error) 82%, var(--chat-text))",
-				figure: "color-mix(in srgb, var(--chat-error) 55%, transparent)",
+				figure: "color-mix(in srgb, var(--chat-error) 82%, var(--chat-text))",
 				weight: 500,
 			}
 		: isWrite
 			? {
 					fill: ink(hover ? 13 : 10),
 					label: ink(94),
-					figure: ink(48),
+					figure: ink(74),
 					weight: 580,
 				}
 			: {
 					fill: ink(hover ? 8 : 5),
-					label: ink(66),
-					figure: ink(34),
+					label: ink(74),
+					figure: ink(74),
 					weight: 450,
 				};
 
 	return (
 		<span
 			ref={ref}
-			title={tool.name}
+			title={tool.activeLabel ? tool.label : tool.name}
 			className="mf-chip"
 			onMouseEnter={() => setHover(true)}
 			onMouseLeave={() => setHover(false)}
@@ -154,16 +154,15 @@ export function ToolChip({ tool }: { tool: RunStepTool }) {
 					textDecorationColor: isFailed
 						? "color-mix(in srgb, var(--chat-error) 45%, transparent)"
 						: undefined,
-					overflow: "hidden",
-					textOverflow: "ellipsis",
-					whiteSpace: "nowrap",
-					// Generous: these labels are whole sentences the model wrote, and
-					// clipping them at 260px turned most of a row into ellipses.
+					// These labels are whole sentences, and a chip cannot be opened or
+					// focused to read the rest: a long one wraps, never cuts.
+					minWidth: 0,
 					maxWidth: 420,
+					overflowWrap: "anywhere",
 					transition: reducedMotion ? undefined : `color 180ms ${EASE}`,
 				}}
 			>
-				{tool.label}
+				{(isRunning && tool.activeLabel) || tool.label}
 			</span>
 
 			{isRunning ? (
@@ -188,7 +187,7 @@ export function ToolChip({ tool }: { tool: RunStepTool }) {
 							fontFamily: MONO_STACK,
 							fontVariantNumeric: "tabular-nums",
 							fontVariantLigatures: "none",
-							fontSize: 10.5,
+							fontSize: 12,
 							letterSpacing: "0.01em",
 							color: tone.figure,
 							flexShrink: 0,

@@ -104,7 +104,7 @@ function ValueCell({ value }: { value: unknown }) {
 				<button
 					type="button"
 					onClick={() => setExpanded((e) => !e)}
-					className="self-start text-[11px] underline-offset-2 hover:underline opacity-70 hover:opacity-100">
+					className="self-start text-xs underline-offset-2 hover:underline hover:opacity-100">
 					{expanded ? "Show less" : "Show more"}
 				</button>
 			</div>
@@ -128,7 +128,7 @@ function ValueCell({ value }: { value: unknown }) {
 			<button
 				type="button"
 				onClick={() => setExpanded((e) => !e)}
-				className="self-start text-[11px] underline-offset-2 hover:underline opacity-70 hover:opacity-100">
+				className="self-start text-xs underline-offset-2 hover:underline hover:opacity-100">
 				{expanded ? "Hide" : "Show"} {Array.isArray(value) ? "items" : "details"}
 			</button>
 			{expanded && (
@@ -330,8 +330,11 @@ export function ToolApprovalPanel({
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [ownsShortcuts, handleAllow, handleReject]);
 
-	const summary = approval.toolDescription?.trim() || `Run ${approval.toolName}`;
+	const summary = approval.toolDescription?.trim() || approval.toolLabel?.trim() || `Run ${approval.toolName}`;
 	const toolIdentity = approval.toolLabel?.trim() || approval.toolName;
+	// Without a description the summary is the tool's title: say it once, in the
+	// host's heading when there is one, else as the card's sentence.
+	const repeated = summary === toolIdentity;
 
 	const inputEntries = Object.entries(approval.toolInputs).filter(
 		([key]) => key !== "__description",
@@ -362,7 +365,7 @@ export function ToolApprovalPanel({
 						{ownsShortcuts && (
 							<span
 								aria-hidden
-								className="ml-auto text-[11px] opacity-50 select-none hidden sm:inline">
+								className="ml-auto text-xs opacity-75 select-none hidden sm:inline">
 								<kbd className="font-sans">⏎</kbd> approve ·{" "}
 								<kbd className="font-sans">Esc</kbd> decline
 							</span>
@@ -389,15 +392,15 @@ export function ToolApprovalPanel({
 						aria-hidden
 						className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--chat-activity,var(--chat-primary,#106997))] animate-pulse-subtle shrink-0"
 					/>
-					<span className="uppercase tracking-[0.08em] text-[11px] font-semibold opacity-70 shrink-0">
+					<span className="uppercase tracking-[0.08em] text-xs font-semibold opacity-75 shrink-0">
 						Approve action
 					</span>
-					{toolIdentity && (
+					{toolIdentity && !repeated && (
 						<>
 							<span aria-hidden className="opacity-30 shrink-0">
 								·
 							</span>
-							<span className="text-[11px] opacity-60 truncate" title={toolIdentity}>
+							<span className="text-xs opacity-75 truncate" title={toolIdentity}>
 								{toolIdentity}
 							</span>
 						</>
@@ -408,9 +411,11 @@ export function ToolApprovalPanel({
 			{/* Tool description can be long when the LLM emits a verbose
 			    summary; cap with internal scroll so the action buttons below
 			    stay reachable. */}
-			<div className="tool-approval-summary max-h-[40vh] overflow-y-auto pr-1">
-				<p className="text-base leading-relaxed">{summary}</p>
-			</div>
+			{!(repeated && Header && mode === "idle") && (
+				<div className="tool-approval-summary max-h-[40vh] overflow-y-auto pr-1">
+					<p className="text-base leading-relaxed">{summary}</p>
+				</div>
+			)}
 
 			{mode === "idle" ? (
 				<>
@@ -419,8 +424,8 @@ export function ToolApprovalPanel({
 							{inlineChips.map(([key, value]) => (
 								<span
 									key={key}
-									className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono bg-black/[0.04] dark:bg-white/[0.06]">
-									<span className="opacity-60">{key}:</span>
+									className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-mono bg-black/[0.04] dark:bg-white/[0.06]">
+									<span className="opacity-75">{key}:</span>
 									<span>{formatChipValue(value)}</span>
 								</span>
 							))}
@@ -434,14 +439,14 @@ export function ToolApprovalPanel({
 							<button
 								type="button"
 								onClick={() => setDetailsOpen((o) => !o)}
-								className="text-xs underline-offset-4 hover:underline opacity-60 hover:opacity-100 transition-opacity">
+								className="text-xs underline-offset-4 hover:underline opacity-75 hover:opacity-100 transition-opacity">
 								{detailsOpen ? "Hide all details" : "Show all details"}
 							</button>
 							{detailsOpen && (
-								<dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs opacity-70 max-h-[40vh] overflow-y-auto pr-1">
+								<dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs max-h-[40vh] overflow-y-auto pr-1">
 									{inputEntries.map(([key, value]) => (
 										<div key={key} className="contents">
-											<dt className="font-mono text-[11px] pt-0.5 self-start">{key}</dt>
+											<dt className="font-mono text-xs pt-0.5 self-start">{key}</dt>
 											<dd className="min-w-0">
 												<ValueCell value={value} />
 											</dd>

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Features
+
+- **Steps say what they do (`types/streaming.ts`, `types/transcript.ts`, `styled/transcript/WorkLanes.tsx`)**: a tool frame may carry `tool_active` and `tool_done` ("Searching the web for shoe sales", "Searched 14 websites for shoe sales"), read as `StreamingChunk.toolActive` and `toolDone`. A running or finished step shows them, and a step that has them no longer shows its tool's code name on hover or when expanded. `tool_hidden` (`toolHidden`) leaves a step out, in the transcript and in specialists. `tool_label` names an approval. Without these fields steps read as before.
+
+### Fixes
+
+- **A withdrawn answer is not drawn (`styled/TranscriptFlow.tsx`, `styled/transcript/flow.ts`)**: a transcript text block marked `withdrawn` is skipped, so a draft the server rejected no longer stays above its replacement.
+- **Longer step labels (`styled/transcript/styles.ts`)**: a tool step's label uses the row's full width and wraps to three lines before it is cut; opening the step shows it whole. Failure reasons and the steps inside a specialist are never cut. Text in the transcript and the approval card is at least 12px, with more contrast.
+
 ## 0.22.0
 
 A chat that lays itself out by its own width, uploads that show progress and let you keep typing, queued messages with Steer, sortable and correctly dated tables, and host actions on chat media. Several props and defaults change behaviour; read **Behavior changes** before upgrading.
