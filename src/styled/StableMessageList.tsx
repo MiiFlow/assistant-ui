@@ -11,7 +11,7 @@ import {
 import type { MessageListProps } from "./MessageList";
 import { cn } from "../utils/cn";
 import { ScrollToBottomButton } from "./ScrollToBottomButton";
-import { glideOffPath, readScroll } from "./scroll-rules";
+import { glideOffPath, HOLD_POSITION, readScroll } from "./scroll-rules";
 
 type Mode = "initial" | "anchored" | "reading" | "following";
 type Landmark = { id: string; top: number };
@@ -277,9 +277,12 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
     useLayoutEffect(() => {
       const el = viewport.current;
       if (!el) return;
+      const hold = () => release();
       el.addEventListener("scrollend", settleGlide);
+      el.addEventListener(HOLD_POSITION, hold);
       return () => {
         el.removeEventListener("scrollend", settleGlide);
+        el.removeEventListener(HOLD_POSITION, hold);
         if (settleTimer.current) clearTimeout(settleTimer.current);
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps -- helpers read refs only

@@ -14,7 +14,7 @@ export { StreamingText, type StreamingTextProps } from "./StreamingText";
 export { SuggestedActions, type SuggestedActionsProps } from "./SuggestedActions";
 export { TimeMarker, type TimeMarkerProps } from "./TimeMarker";
 export { TypingIndicator, type TypingIndicatorProps } from "./TypingIndicator";
-export { ThinkingIndicator, decodeFrame, type ThinkingIndicatorProps } from "./ThinkingIndicator";
+export { ThinkingIndicator, type ThinkingIndicatorProps } from "./ThinkingIndicator";
 
 // New components for main app integration
 export { ChatHeader, type ChatHeaderAction, type ChatHeaderProps } from "./ChatHeader";

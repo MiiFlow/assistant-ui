@@ -1,8 +1,11 @@
 import { useContext, useEffect, useState } from "react";
 import { ChatRenderContext } from "../context/ChatProvider";
 import { MediaTileActions } from "./MediaLightbox";
-import { usePrefersReducedMotion } from "../hooks/use-reduced-motion";
+import { formatElapsed } from "./reasoning/atoms";
 import type { MediaGeneration } from "../utils/media-generation";
+
+/** Job states that no longer change. */
+const SETTLED: readonly string[] = ["completed", "failed", "needs_review"];
 
 export interface GenerationStatus {
   status: string;
@@ -74,7 +77,6 @@ export function MediaGenerationCard({
   generation: MediaGeneration;
 }) {
   const resolve = useContext(ChatRenderContext)?.resolveMediaGeneration;
-  const reduced = usePrefersReducedMotion();
   const [attempt, setAttempt] = useState(0);
   // What one polling run (job, resolver, attempt) has learned. A new run reads
   // as fresh from its first render, with no reset pass in between. No run is
@@ -107,8 +109,7 @@ export function MediaGenerationCard({
         if (controller.signal.aborted) return;
         update({ snapshot: next });
         errors = 0;
-        if (["completed", "failed", "needs_review"].includes(next.status))
-          return;
+        if (SETTLED.includes(next.status)) return;
       } catch {
         if (controller.signal.aborted) return;
         if (++errors >= 3) {
@@ -130,10 +131,22 @@ export function MediaGenerationCard({
     };
   }, [jobId, resolve, attempt]);
 
+  const [now, setNow] = useState(Date.now);
+  const counting =
+    !!generation.startedAt &&
+    generation.state === "working" &&
+    !(snapshot && SETTLED.includes(snapshot.status));
+  useEffect(() => {
+    if (!counting) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [counting]);
+  const elapsed = generation.startedAt ? (now - generation.startedAt) / 1000 : 0;
+
   const frame = mediaFrame(generation.aspectRatio, generation.kind);
   if (snapshot?.status === "completed" && snapshot.url && !playbackFailed) {
     return (
-      <div className="my-4">
+      <div className="mf-result my-4" data-arrives="">
         <div className="overflow-hidden rounded-2xl" style={frame}>
           <video
             src={snapshot.url}
@@ -195,30 +208,6 @@ export function MediaGenerationCard({
         background: "var(--chat-panel-bg, #f3f2f7)",
       }}
     >
-      <style>{`@keyframes media-generation-drift { 0%,100% { transform: translate(-8%, -5%) scale(1); opacity: .35; } 50% { transform: translate(8%, 6%) scale(1.15); opacity: .65; } }`}</style>
-      {/* The drift is clipped here, not on the frame: a frame that clips its
-        own overflow loses the aspect-ratio content minimum, so a wide frame
-        in a narrow chat would cut off the status text. */}
-      <div
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-        style={{ borderRadius: "inherit" }}
-      >
-        <div
-          aria-hidden="true"
-          style={{
-            position: "absolute",
-            inset: "-25%",
-            background:
-              "radial-gradient(ellipse at 30% 35%, #a998e7 0%, transparent 50%), radial-gradient(ellipse at 75% 65%, #8cb8d3 0%, transparent 48%)",
-            filter: "blur(28px)",
-            opacity: 0.35,
-            animation:
-              working && !reduced
-                ? "media-generation-drift 6s ease-in-out infinite"
-                : "none",
-          }}
-        />
-      </div>
       <div
         role="status"
         aria-live="polite"
@@ -249,13 +238,19 @@ export function MediaGenerationCard({
             </>
           )}
         </svg>
-        <span className="text-sm font-medium">{title}</span>
+        <span className="text-sm font-medium">
+          {title}
+          {/* Not announced: a clock read out every second drowns the reply. */}
+          {working && elapsed >= 20 && (
+            <span aria-hidden="true" style={{ fontVariantNumeric: "tabular-nums" }}>{` · ${formatElapsed(elapsed)}`}</span>
+          )}
+        </span>
         <span className="max-w-64 text-xs opacity-70">
           {unsupported
             ? "Check this generation in your workspace."
             : working
               ? noun === "video"
-                ? "This can take a few minutes. Your video will appear here."
+                ? "This can take a few minutes. You can leave and come back."
                 : "Your image will appear here when it’s ready."
               : failed
                 ? "The generation could not finish. You can ask to try again."

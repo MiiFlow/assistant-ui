@@ -3,8 +3,8 @@ import { mediaGenerations } from "../utils/media-generation";
 import { MediaGenerationCard } from "./MediaGenerationCard";
 import { readBackgroundWait, isBackgroundWaitOpen } from "../utils/background-wait";
 import { readTranscript } from "../types/transcript";
-import { TranscriptFlow } from "./TranscriptFlow";
-import type { ActivityLabels, ActivityMarkRenderer } from "./transcript/labels";
+import { TranscriptFlow, formatRunDuration } from "./TranscriptFlow";
+import { DEFAULT_ACTIVITY_LABELS, type ActivityLabels, type ActivityMarkRenderer } from "./transcript/labels";
 import {
 	forwardRef,
 	memo,
@@ -264,21 +264,24 @@ export interface MessageProps {
 	renderMarkdown?: boolean;
 	/** Streaming chunks for reasoning panel */
 	reasoning?: StreamingChunk[];
-	/** Line shown beside the waiting indicator before the first token. Defaults
-	 *  to `message.statusText`, which `useMiiflowChat` fills from the server's
-	 *  setup status frames ("Getting started…"). */
+	/** Line shown while the assistant has nothing to show yet. Defaults to
+	 *  `message.statusText`, then to "Thinking". */
 	waitingLabel?: string;
 	/** Brand mark for the waiting state, supplied by the host: chat-ui is
 	 *  published standalone and does not know what the host's logo looks like. */
 	waitingMark?: React.ReactNode;
 	/**
-	 * Mark for the activity header of an ordered transcript, drawn per run
-	 * state. Supplied by the host, like `waitingMark`; the package draws an
+	 * The mark that follows the live edge of an ordered transcript, drawn per
+	 * run state. Supplied by the host, like `waitingMark`; the package draws an
 	 * unbranded mark in the activity colour when this is absent.
 	 */
 	activityMark?: ActivityMarkRenderer;
-	/** Overrides for any string in the activity header and lanes. */
+	/** Overrides for any string in a turn's work. */
 	activityLabels?: Partial<ActivityLabels>;
+	/** Whether this is the conversation's last message. The mark rests under the
+	 *  latest reply, and earlier replies fold long notes away. Hosts that omit
+	 *  it get neither the resting mark nor a fold while the turn is watched. */
+	isLatest?: boolean;
 	/**
 	 * @deprecated No longer read. Host adapters already reconstruct these into
 	 * `reasoning` chunks, so passing them separately made the same run
@@ -346,6 +349,13 @@ export interface MessageProps {
 	onEditSubmit?: (newText: string) => void;
 }
 
+/** A chart, table or image that arrives while its reply is on screen settles
+ *  in once; one loaded with the conversation is simply there. */
+function Result({ arrives, children }: { arrives: boolean; children: React.ReactNode }) {
+	const [entering] = useState(arrives);
+	return <div className="mf-result" data-arrives={entering ? "" : undefined}>{children}</div>;
+}
+
 /**
  * Styled Message component with grid layout matching the main app.
  * Uses grid to align avatar and content, with reasoning above content.
@@ -369,6 +379,7 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 			waitingMark,
 			activityMark,
 			activityLabels,
+			isLatest,
 			suggestedActions,
 			onSuggestedAction,
 			reasoningExpanded,
@@ -483,6 +494,13 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
             return mediaGenerations(source, !!isStreaming);
         }, [transcript, reasoningChunks, isStreaming]);
         const answerStarted = !!message.textContent;
+		const waitsForHost = !!message.metadata?.background_wait;
+		const thinking = waitingLabel ?? message.statusText;
+		const labels = useMemo(() => ({
+			...(waitsForHost && { waiting: "Waiting for background task" }),
+			...(thinking && { thinking, thinkingLong: thinking }),
+			...activityLabels,
+		}), [waitsForHost, thinking, activityLabels]);
 
 		// Not for an answer that is streaming with no step and no waiting line
 
@@ -580,7 +598,11 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 								const viz = vizMap?.get(part.id);
 								if (viz) {
 									renderedVizIds.add(part.id);
-									return <VisualizationRenderer key={`viz-${part.id}`} data={viz} isStreaming={isStreaming} onAction={onVisualizationAction} medias={medias} />;
+									return (
+										<Result key={`viz-${part.id}`} arrives={!!isStreaming}>
+											<VisualizationRenderer data={viz} isStreaming={isStreaming} onAction={onVisualizationAction} medias={medias} />
+										</Result>
+									);
 								}
 								return null;
 							}
@@ -748,7 +770,8 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 				ref={ref}
 				message={message}
 				viewerRole={viewerRole}
-				className={cn("w-full", showFadeIn && "animate-message-in", className)}>
+				className={cn("w-full", showFadeIn && "animate-message-in", className)}
+				data-live-root="">
 				<div
 					className={cn("flex flex-col gap-1 w-full")}
 					data-is-viewer={isViewer}>
@@ -848,9 +871,7 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 										backgroundColor: isViewer ? "var(--chat-user-message-bg)" : "transparent",
 										color: isViewer ? "var(--chat-user-message-text, #ffffff)" : "var(--chat-text)",
 									}}>
-									<MessageContentPrimitive>{transcript ? <TranscriptFlow transcript={transcript} chunks={reasoningChunks} isStreaming={isStreaming} executionTime={executionTime} streamStartedAt={streamStartedAt} renderText={renderContent} activityMark={activityMark} activityLabels={message.metadata?.background_wait && transcript.status === "waiting"
-                      ? { ...activityLabels, waiting: "Waiting for background task" }
-                      : activityLabels} waitingMark={waitingMark} /> : renderContent()}</MessageContentPrimitive>
+									<MessageContentPrimitive>{transcript ? <TranscriptFlow transcript={transcript} chunks={reasoningChunks} isStreaming={isStreaming} executionTime={executionTime} streamStartedAt={streamStartedAt} renderText={renderContent} activityMark={activityMark} activityLabels={labels} latest={isLatest} waitsForHost={waitsForHost} reconnecting={message.metadata?.connection_lost === true} waitingMark={waitingMark} /> : renderContent()}</MessageContentPrimitive>
 									{generations.map(generation => <MediaGenerationCard key={generation.id} generation={generation} />)}
                                     {renderMediaStatuses()}
 									{!isStreaming && filteredMedias.length > 0 && (referencedInlineIds.size > 0 || referencedTableIds.size > 0) ? (
@@ -928,15 +949,18 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 								    landing, not a pop-in. A viewer message is never streaming. */}
 								{!isEditing && (!isStreaming || isAssistant) && (showTimestamp && message.createdAt || message.textContent) && (
 									<div
-										className={cn("flex items-center gap-2 mt-1", isViewer && "flex-row-reverse")}
+										className={cn("flex items-center gap-2 mt-1", isViewer ? "flex-row-reverse" : showAvatar && "pl-4")}
 										style={{
 											opacity: isWorking ? 0 : 1,
 											visibility: isWorking ? "hidden" : "visible",
 											transition: reducedMotion
 												? undefined
-												: "opacity 240ms cubic-bezier(.16,1,.3,1), visibility 0s",
+												: "opacity 240ms cubic-bezier(.16,1,.3,1) 160ms, visibility 0s",
 										}}
 										aria-hidden={isWorking ? true : undefined}>
+										{isAssistant && isLatest && transcript?.status === "completed" && (
+											<span className="mf-tx-rest" data-live-edge="rest" aria-hidden />
+										)}
 										{showTimestamp && message.createdAt && (
 											<MessageTimestamp
 												createdAt={
@@ -944,6 +968,11 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 												}
 												isViewer={isViewer}
 											/>
+										)}
+										{isAssistant && isLatest && transcript?.status === "completed" && transcript.blocks.some((block) => block.kind !== "text") && formatRunDuration(executionTime) && (
+											<span className="text-xs text-[var(--chat-text-subtle)]">
+												{(activityLabels?.worked ?? DEFAULT_ACTIVITY_LABELS.worked)(formatRunDuration(executionTime))}
+											</span>
 										)}
 										{isAssistant && message.textContent && (
 											<MessageActionBar

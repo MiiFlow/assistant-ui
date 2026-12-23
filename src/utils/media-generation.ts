@@ -7,6 +7,8 @@ export interface MediaGeneration {
   aspectRatio: string;
   state: "working" | "failed" | "stopped";
   jobId?: string;
+  /** Epoch ms the generation began, when known. */
+  startedAt?: number;
 }
 
 // Presentation only: these are the supported media tools, not an authorization policy.
@@ -101,6 +103,7 @@ export function mediaGenerations(
       id: chunk.toolCallId || `${chunk.toolName}:${index}`,
       kind,
       jobId,
+      startedAt: chunk.startedAt,
       editing:
         (chunk.toolName || "").includes("edit_") ||
         /(^|[._])image[._]edit$/.test(chunk.toolName || "") ||

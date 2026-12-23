@@ -1,64 +1,54 @@
-import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { HOLD_POSITION } from "./scroll-rules";
 import { stripCitationMarkers } from "../utils/citations";
 import { injectBeamerKeyframes } from "../utils/beamer";
 import { usePrefersReducedMotion } from "../hooks/use-reduced-motion";
+import { useSmoothText } from "../hooks/use-smooth-text";
 import type { AgentTranscript } from "../types/transcript";
 import type { StreamingChunk } from "../types";
 import { MarkdownContent } from "./MarkdownContent";
-import { buildFlow, specialistCalls, type FlowItem } from "./transcript/flow";
-import {
-	DEFAULT_ACTIVITY_LABELS,
-	type ActivityLabels,
-	type ActivityMarkRenderer,
-	type ActivityState,
-} from "./transcript/labels";
-import { RunHeader } from "./transcript/RunHeader";
+import { formatElapsed } from "./reasoning/atoms";
+import { pieces, useSpoken } from "./transcript/announce";
+import { buildFlow, type FlowItem } from "./transcript/flow";
+import { FoldedWork } from "./transcript/FoldedWork";
+import { DEFAULT_ACTIVITY_LABELS, type ActivityLabels, type ActivityMarkRenderer } from "./transcript/labels";
+import { LiveEdge, type EdgeState } from "./transcript/LiveEdge";
+import { Phrase } from "./transcript/Phrase";
 import { RunMark } from "./transcript/RunMark";
-import { WorkLanes, laneStatus } from "./transcript/WorkLanes";
-
+import { LONG_STEP_SECONDS, WorkLanes, laneStatus } from "./transcript/WorkLanes";
 import { useToolActivity, isToolActivityActive } from "./transcript/ToolActivity";
 
-const MARK_STATE: Record<AgentTranscript["status"], ActivityState> = {
-	running: "running",
-	waiting: "waiting",
-	completed: "done",
-	failed: "failed",
-	stopped: "stopped",
-};
+/** Text that has not grown for this long is finished speech, not typing. */
+const TEXT_QUIET_MS = 1200;
+/** When "Thinking" becomes "Thinking it through". */
+const LONG_THINK_SECONDS = 8;
+/** An earlier turn folds its notes only when it has more than this many. */
+const NOTES_KEPT_OPEN = 4;
 
-/** The header's state word for every status but completion, which carries a duration. */
-const STATE_LABEL: Record<Exclude<AgentTranscript["status"], "completed">, "working" | "waiting" | "failed" | "stopped"> = {
-	running: "working",
-	waiting: "waiting",
-	failed: "failed",
-	stopped: "stopped",
-};
+/** Set inside a turn: a transcript shown in one of its steps has no mark of its own. */
+const InsideTurn = createContext(false);
 
-/** The nearest scrolling ancestor: the chat viewport, not the window. */
-function scrollViewport(element: HTMLElement | null | undefined): HTMLElement | null {
-	let viewport = element?.parentElement ?? null;
-	while (viewport && !/(auto|scroll)/.test(getComputedStyle(viewport).overflowY)) {
-		viewport = viewport.parentElement;
-	}
-	return viewport;
+const packageMark: ActivityMarkRenderer = (state, { live }) => <RunMark state={state} live={live} />;
+
+export function formatRunDuration(seconds: number | undefined): string | null {
+	if (seconds == null || seconds <= 0) return null;
+	return seconds < 60 ? `${Math.floor(seconds)}s` : `${Math.floor(seconds / 60)}m ${Math.floor(seconds % 60)}s`;
 }
 
-/** How long after an upward wheel, touch or key input a scroll still counts as the reader's. */
-const USER_SCROLL_WINDOW_MS = 1000;
-const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
-
-const clockOf = (seconds: number) => {
-	const s = Math.floor(seconds);
-	return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-};
+/** Speech as it is written, released evenly while it is the live edge. `open`:
+ *  more may still come, so unfinished Markdown is not shown raw. */
+function Speech({ text, live, open, render }: { text: string; live: boolean; open: boolean; render: (text: string, live?: boolean) => ReactNode }) {
+	const shown = useSmoothText(text, live);
+	return <>{render(stripCitationMarkers(shown), open)}</>;
+}
 
 /**
- * Stable chronological slots; receiving a tool never relocates prior speech.
+ * One turn, in the order it happened: speech, work and the answer.
  *
- * The run is drawn as a rail: speech, reasoning and work in order, with work
- * that ran concurrently forked into lanes. The one live slot carries the
- * activity accent, so the eye lands on where execution is now. On completion
- * the rail folds behind the header and the final answer stands alone.
+ * Nothing on screen moves when something new happens or when the run ends: the
+ * answer stays where it was written, and new things are only added below it.
+ * Work between two sentences is one line that opens. One mark follows the live
+ * edge (`LiveEdge`); it is the only thing that loops.
  */
 export function TranscriptFlow({
 	transcript,
@@ -70,6 +60,9 @@ export function TranscriptFlow({
 	activityMark,
 	activityLabels,
 	waitingMark,
+	latest,
+	waitsForHost = false,
+	reconnecting = false,
 }: {
 	transcript: AgentTranscript;
 	chunks?: StreamingChunk[];
@@ -77,302 +70,255 @@ export function TranscriptFlow({
 	executionTime?: number;
 	streamStartedAt?: number;
 	renderText: (text: string, streaming?: boolean) => ReactNode;
-	/** Host mark for the header; the package's unbranded mark otherwise. */
+	/** Host mark for the live edge; the package's unbranded mark otherwise. */
 	activityMark?: ActivityMarkRenderer;
-	/** Overrides for any header or lane string. */
+	/** Overrides for any string. */
 	activityLabels?: Partial<ActivityLabels>;
-	/** A host's static waiting mark; stands in for `activityMark` while the
-	 *  run works or waits, so hosts that only set `waitingMark` keep their mark. */
+	/** A host's static waiting mark; stands in for `activityMark` when that is absent. */
 	waitingMark?: ReactNode;
+	/** Whether this is the conversation's last turn. An earlier turn folds long
+	 *  notes and no longer waits for anyone. Omitted: a turn that was watched
+	 *  live counts as the last one, and a loaded one does not fold away a wait. */
+	latest?: boolean;
+	/** The run is paused on background work, not on the reader. */
+	waitsForHost?: boolean;
+	/** The stream was lost; the run itself may well be going on. */
+	reconnecting?: boolean;
 }) {
 	const resolveActivity = useToolActivity();
-	const backgroundActivities = transcript.blocks.flatMap((b) => {
+	const nested = useContext(InsideTurn);
+	const activities = transcript.blocks.flatMap((b) => {
 		const activity = b.chunk && resolveActivity(b.chunk);
 		return activity ? [activity] : [];
 	});
-	const backgroundActive = backgroundActivities.some(isToolActivityActive);
-	const backgroundNeedsAttention = backgroundActivities.some((activity) => activity.status === "waiting" && !isToolActivityActive(activity));
-	const backgroundWorking = backgroundActivities.some((a) => isToolActivityActive(a) && ["queued", "running"].includes(a.status));
-	const status =
-		transcript.status === "running" && !isStreaming
-			? "stopped"
-			: transcript.status;
+	const backgroundActive = activities.some(isToolActivityActive);
+	const needsAttention = activities.some((a) => a.status === "waiting" && !isToolActivityActive(a));
+	const status = transcript.status === "running" && !isStreaming ? "stopped" : transcript.status;
+	const running = status === "running";
 	const labels = useMemo(() => ({ ...DEFAULT_ACTIVITY_LABELS, ...activityLabels }), [activityLabels]);
 	const reducedMotion = usePrefersReducedMotion();
 	const root = useRef<HTMLDivElement>(null);
 	const regionId = useId();
-	const [keepOpen, setKeepOpen] = useState(false);
-	const [expanded, setExpanded] = useState<boolean | null>(null);
-	// Whether this message was on screen while it ran. Only then may anything
-	// perform an entrance or a completion; a loaded transcript mounts settled.
-	const [watchedLive] = useState(status === "running");
 	useEffect(() => {
 		injectBeamerKeyframes(root.current);
 	}, []);
-	// Observe the actual chat viewport, not window scroll. Reading older content
-	// while the run works is a reason to preserve the layout at completion even
-	// if no disclosure was opened. Only an upward scroll the reader drove
-	// counts: a transcript rehydrated after a reload streams in under scroll
-	// clamps and re-anchoring that also move the viewport up, and those left the
-	// finished rail expanded (V3-BUG-057). A settled run never listens.
-	const running = status === "running";
+
+	// Whether this message was on screen while it ran. Only then may anything
+	// move; a loaded transcript mounts settled.
+	const [watched, setWatched] = useState(running);
+	if (running && !watched) setWatched(true);
+	const animate = watched && !reducedMotion;
+	const [fresh] = useState(running && transcript.blocks.length === 0);
+	const [atMount] = useState(() => new Set(transcript.blocks.map((block) => block.id)));
+
+	const flow = buildFlow(transcript.blocks, chunks ?? [], (chunk) => !!resolveActivity(chunk));
+	const last = flow[flow.length - 1];
+
+	// Time since the transcript last changed, for the words that depend on it.
+	const signature = `${flow.length}:${last?.type === "text" ? last.block.text?.length : ""}:${
+		last?.type === "work" ? last.units.map((unit) => `${unit.id}${unit.finished}`).join() : ""
+	}`;
+	const [now, setNow] = useState(Date.now);
+	const [still, setStill] = useState<{ signature: string; since: number } | null>(null);
+	const sentAt = fresh && transcript.blocks.length === 0 ? streamStartedAt : undefined;
 	useEffect(() => {
 		if (!running) return;
-		const viewport = scrollViewport(root.current);
-		if (!viewport) return;
-		let previous = viewport.scrollTop;
-		let intentUntil = 0;
-		let dragging = false;
-		let touchY: number | null = null;
-		const intendUp = () => {
-			intentUntil = Date.now() + USER_SCROLL_WINDOW_MS;
-		};
-		const onWheel = (event: WheelEvent) => {
-			if (event.deltaY < 0) intendUp();
-		};
-		const onKey = (event: KeyboardEvent) => {
-			if (UP_KEYS.has(event.key) || (event.key === " " && event.shiftKey)) intendUp();
-		};
-		const onTouchStart = (event: TouchEvent) => {
-			touchY = event.touches[0]?.clientY ?? null;
-		};
-		const onTouchMove = (event: TouchEvent) => {
-			const y = event.touches[0]?.clientY;
-			// A finger moving down drags the content down: an upward scroll.
-			if (y != null && touchY != null && y > touchY) intendUp();
-			touchY = y ?? touchY;
-		};
-		// A scrollbar drag: the press lands on the viewport itself, not on content.
-		const onPointerDown = (event: PointerEvent) => {
-			if (event.target === viewport) dragging = true;
-		};
-		const release = () => {
-			dragging = false;
-		};
-		const onScroll = () => {
-			const byReader = dragging || Date.now() <= intentUntil;
-			if (byReader && viewport.scrollTop < previous - 1) setKeepOpen(true);
-			previous = viewport.scrollTop;
-		};
-		viewport.addEventListener("wheel", onWheel, { passive: true });
-		viewport.addEventListener("keydown", onKey);
-		viewport.addEventListener("touchstart", onTouchStart, { passive: true });
-		viewport.addEventListener("touchmove", onTouchMove, { passive: true });
-		viewport.addEventListener("pointerdown", onPointerDown, { passive: true });
-		window.addEventListener("pointerup", release);
-		window.addEventListener("pointercancel", release);
-		window.addEventListener("blur", release);
-		viewport.addEventListener("scroll", onScroll, { passive: true });
-		return () => {
-			viewport.removeEventListener("wheel", onWheel);
-			viewport.removeEventListener("keydown", onKey);
-			viewport.removeEventListener("touchstart", onTouchStart);
-			viewport.removeEventListener("touchmove", onTouchMove);
-			viewport.removeEventListener("pointerdown", onPointerDown);
-			window.removeEventListener("pointerup", release);
-			window.removeEventListener("pointercancel", release);
-			window.removeEventListener("blur", release);
-			viewport.removeEventListener("scroll", onScroll);
-		};
-	}, [running]);
-
-	// New snapshots identify the final answer explicitly. Older v1 snapshots
-	// retain their last uninterrupted speech block as the answer.
-	const explicitFinal = transcript.blocks.some((b) => b.isFinal);
-	const lastText = transcript.blocks.reduce((last, b, i) =>
-		b.kind === "text" && !b.interrupted && !b.withdrawn ? i : last, -1);
-	// A failed run has an answer only when the server marked one: a turn the
-	// loop halted still answers (its wrap-up), and that answer stands as the
-	// conclusion under the work, as a completed run's does. The header keeps
-	// saying the run failed.
-	const isAnswer = (index: number) => {
-		const block = transcript.blocks[index];
-		if (block.kind !== "text" || block.interrupted || block.withdrawn) return false;
-		if (status === "failed") return !!block.isFinal;
-		return status === "completed" && (explicitFinal ? !!block.isFinal : index === lastText);
-	};
-	const hasAnswer = transcript.blocks.some((_, index) => isAnswer(index));
-	const hasWork = transcript.blocks.some((block, index) => !block.withdrawn && !block.chunk?.toolHidden && !isAnswer(index));
-	const canFold = status === "completed" && hasAnswer && hasWork && !backgroundActive && !backgroundNeedsAttention;
-	const workOpen = expanded ?? (!canFold || keepOpen);
-
-	const [now, setNow] = useState(Date.now);
+		const since = sentAt || Date.now();
+		const timer = setTimeout(() => setStill({ signature, since }), TEXT_QUIET_MS);
+		return () => clearTimeout(timer);
+	}, [running, signature, sentAt]);
 	useEffect(() => {
-		if (status !== "running") return;
+		if (!running && !backgroundActive) return;
 		const timer = setInterval(() => setNow(Date.now()), 1000);
 		return () => clearInterval(timer);
-	}, [status]);
+	}, [running, backgroundActive]);
+	const quiet = still?.signature === signature;
+	const waited = quiet ? Math.max(0, (now - still.since) / 1000) : 0;
+	const thought = waited >= LONG_THINK_SECONDS ? labels.thinkingLong : labels.thinking;
+	const thinking = waited >= LONG_STEP_SECONDS ? `${thought} · ${formatElapsed(waited)}` : thought;
 
-	const flow = buildFlow(transcript.blocks, chunks ?? [], (index) => !isAnswer(index));
+	// The live edge: the one place where something is happening.
+	const isRunning = (item: FlowItem) =>
+		item.type === "work" &&
+		item.units.some((unit) => laneStatus(unit, status, unit.kind === "tool" ? resolveActivity(unit.chunk) : undefined) === "running");
+	const current = latest ?? true;
+	const underWay = running || backgroundActive ? flow.find(isRunning) : undefined;
+	const writing = running && !reconnecting && !underWay && last?.type === "text" && !quiet;
+	const holding = running && !underWay && last?.type === "work" && last.quiet ? last : undefined;
+	const marked = running && reconnecting ? undefined : (underWay ?? holding);
+	let edge: EdgeState = "none";
+	let tail: string | null = null;
+	if (running && reconnecting) [edge, tail] = ["off", labels.reconnecting];
+	else if (writing) edge = "write";
+	else if (marked) edge = "run";
+	else if (running) [edge, tail] = ["run", thinking];
+	else if (needsAttention && current) [edge, tail] = ["wait", labels.needsAttention];
+	else if (backgroundActive) [edge, tail] = ["run", labels.background];
+	else if (status === "waiting" && current) [edge, tail] = [waitsForHost ? "run" : "wait", labels.waiting];
+	else if (status === "failed") [edge, tail] = ["none", labels.failed];
+	else if (status === "stopped" && current) [edge, tail] = ["off", labels.stopped];
+	else if (status === "completed" && latest) edge = "rest";
 
-	// Header figures.
-	const seconds = status === "running" && streamStartedAt
-		? Math.max(0, (now - streamStartedAt) / 1000) : executionTime;
-	const duration = seconds != null && seconds > 0
-		? seconds < 60 ? `${Math.floor(seconds)}s` : `${Math.floor(seconds / 60)}m ${Math.floor(seconds % 60)}s`
-		: null;
-	let agents = 0;
-	let liveAgents = 0;
-	let calls = 0;
-	for (const item of flow) {
-		if (item.type !== "work") continue;
-		for (const unit of item.units) {
-			if (unit.kind === "tool") {
-				calls += 1;
-				continue;
-			}
-			agents += 1;
-			if (laneStatus(unit, status) === "running") liveAgents += 1;
-			calls += specialistCalls(unit.data).length;
-		}
-	}
-	const label = backgroundActive ? "Background work" : backgroundNeedsAttention ? "Needs attention" : status === "completed" ? labels.worked(duration) : labels[STATE_LABEL[status]];
-	const stats = [
-		agents ? labels.agents(agents, running ? liveAgents : 0) : "",
-		calls ? labels.calls(calls) : "",
-	].filter(Boolean);
-	const markState = backgroundWorking ? "running" : backgroundActive || backgroundNeedsAttention ? "waiting" : MARK_STATE[status];
-	// `live` means "may perform its completion", so reduced motion clears it
-	// for every mark, not only the package's own.
-	const markLive = watchedLive && !reducedMotion;
-	const mark = activityMark
-		? activityMark(markState, { live: markLive })
-		: waitingMark && (markState === "running" || markState === "waiting")
-			? waitingMark
-			: <RunMark state={markState} live={markLive} />;
+	// The answer is what the server marked final; older snapshots mark nothing,
+	// and their last uninterrupted speech is it.
+	const explicitFinal = transcript.blocks.some((b) => b.isFinal);
+	const lastText = transcript.blocks.reduce(
+		(at, b, i) => (b.kind === "text" && !b.interrupted && !b.withdrawn ? i : at), -1);
+	const isAnswer = (item: FlowItem) =>
+		item.type === "text" && status === "completed" && (explicitFinal ? !!item.block.isFinal : item.index === lastText);
 
-	// Fold toggle keeps the header where the reader's eye is.
-	const anchor = useRef<{ viewport: HTMLElement; y: number } | null>(null);
-	const header = useRef<HTMLButtonElement>(null);
-	const toggle = () => {
-		const viewport = scrollViewport(root.current);
-		if (viewport && header.current) {
-			// Use the scroll engine's existing user-intent path to release bottom
-			// following before the content resize, just like dragging its scrollbar.
-			viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 0 }));
-			anchor.current = { viewport, y: header.current.getBoundingClientRect().top };
-		}
-		setExpanded(!workOpen);
+	// An earlier turn's notes fold into one line. Changes and decisions stay.
+	const folds = (item: FlowItem) =>
+		!isAnswer(item) && !(item.type === "work" && !item.quiet && item.units.some((unit) => unit.kind === "tool"));
+	const notes = flow.filter(folds);
+	const foldedWork = notes.flatMap((item) => (item.type === "work" ? item.units : []));
+	const foldedFailures = foldedWork.filter((unit) => laneStatus(unit, status) === "failed").length;
+	const earlier = latest === undefined ? !watched : !latest;
+	const canFold =
+		earlier && status === "completed" && flow.some(isAnswer) && notes.length > NOTES_KEPT_OPEN &&
+		!backgroundActive && !needsAttention;
+	const [folded, setFolded] = useState(canFold);
+	const [opened, setOpened] = useState(false);
+	const foldPending = canFold && !folded && !opened;
+	useEffect(() => {
+		// Fold only out of sight: text the reader can see never moves.
+		if (!foldPending || !root.current || typeof IntersectionObserver === "undefined") return;
+		const observer = new IntersectionObserver(([entry]) => {
+			if (entry && !entry.isIntersecting) setFolded(true);
+		});
+		observer.observe(root.current);
+		return () => observer.disconnect();
+	}, [foldPending]);
+	const hidden = canFold && folded && !opened;
+
+	// What is pressed opens downwards and stays under the pointer.
+	const stopFollowing = () => {
+		root.current?.dispatchEvent(new CustomEvent(HOLD_POSITION, { bubbles: true }));
+		let viewport = root.current?.parentElement ?? null;
+		while (viewport && !/(auto|scroll)/.test(getComputedStyle(viewport).overflowY)) viewport = viewport.parentElement;
+		return viewport;
+	};
+	const toggle = useRef<HTMLButtonElement>(null);
+	const held = useRef<{ viewport: HTMLElement; y: number } | null>(null);
+	const holdToggle = () => {
+		const viewport = stopFollowing();
+		if (!viewport || !toggle.current) return;
+		held.current = { viewport, y: toggle.current.getBoundingClientRect().top };
 	};
 	useLayoutEffect(() => {
-		const saved = anchor.current;
-		if (!saved || !header.current) return;
+		const at = held.current;
+		held.current = null;
+		if (!at) return;
 		const restore = () => {
-			if (header.current) saved.viewport.scrollTop += header.current.getBoundingClientRect().top - saved.y;
+			if (toggle.current) at.viewport.scrollTop += toggle.current.getBoundingClientRect().top - at.y;
 		};
 		restore();
 		const frame = requestAnimationFrame(restore);
-		anchor.current = null;
 		return () => cancelAnimationFrame(frame);
-	}, [expanded]);
+	}, [hidden]);
 
-	// Rail slots that arrive after mount enter; those present at mount do not.
-	// Read-only after init: a slot's entrance class stays on it, and a CSS
-	// animation runs once per element, so nothing needs marking as seen.
-	const [atMount] = useState(() => new Set(flow.map((item) => item.id)));
-	const lastItem = flow[flow.length - 1];
+	const spoken = useSpoken(pieces(flow, status, labels, reconnecting), watched && !nested);
 
+	const line = { run: status, now, labels, animate };
 	const renderItem = (item: FlowItem) => {
-		const slot = { id: `${regionId}-${item.index}`, "data-transcript-block": item.id };
-		const isLast = item === lastItem;
-		let state: "live" | "done" | "failed" | "idle" = "idle";
-		let body: ReactNode;
-		if (item.type === "text") {
-			const live = running && !!isStreaming && isLast;
-			state = live ? "live" : "idle";
-			body = (
-				<>
-					{renderText(stripCitationMarkers(item.block.text || ""), live)}
-					{item.block.interrupted && (
-						<p className="text-xs text-muted-foreground">{labels.responseInterrupted}</p>
-					)}
-				</>
-			);
-		} else if (item.type === "reasoning") {
-			const live = running && !!isStreaming && isLast;
-			state = live ? "live" : "idle";
-			body = (
-				<details className="mf-tx-reasoning">
-					<summary className="mf-tx-caps">{labels.reasoning}</summary>
-					<div className="mf-tx-reasoning-body">
-						<MarkdownContent isStreaming={live}>{item.block.text || ""}</MarkdownContent>
-					</div>
-				</details>
-			);
-		} else {
-			const statuses = item.units.map((unit) => laneStatus(unit, status, unit.kind === "tool" ? resolveActivity(unit.chunk) : undefined));
-			// A lane's own failure is marked on the lane; the node fails only when
-			// nothing in the item came back.
-			state = statuses.some((s) => s === "running") && (running || backgroundActive)
-				? "live"
-				: statuses.every((s) => s === "failed" || s === "interrupted")
-					? "failed"
-					: statuses.every((s) => s === "done" || s === "failed")
-						? "done"
-						: "idle";
-			body = (
-				<WorkLanes
-					units={item.units}
-					run={status}
-					now={now}
-					labels={labels}
-					reducedMotion={reducedMotion}
-					animate={watchedLive && !reducedMotion}
-				/>
-			);
-		}
-		const enter = watchedLive && !reducedMotion && !atMount.has(item.id);
+		const live = writing && item === last;
 		return (
 			<div
-				{...slot}
 				key={item.id}
-				className={`mf-tx-row mf-tx-k-${item.type}${enter ? " mf-tx-enter" : ""}`}
-				data-state={state}
+				id={`${regionId}-${item.index}`}
+				data-transcript-block={item.id}
+				className={`mf-tx-item mf-tx-k-${item.type}${animate && item.type === "work" && !atMount.has(item.id) ? " mf-tx-enter" : ""}`}
+				data-live-text={live ? "" : undefined}
+				hidden={hidden && folds(item)}
 			>
-				<span className="mf-tx-node" aria-hidden />
-				{state === "live" && !reducedMotion && <span className="mf-tx-pulse" aria-hidden />}
-				<div className="mf-tx-body">{body}</div>
+				{item.type === "text" ? (
+					<>
+						<Speech text={item.block.text || ""} live={live} open={running && item === last} render={renderText} />
+						{item.block.interrupted && <p className="mf-tx-note">{labels.responseInterrupted}</p>}
+					</>
+				) : item.type === "reasoning" ? (
+					<details className="mf-tx-reasoning">
+						<summary>{labels.reasoning}</summary>
+						<div className="mf-tx-reasoning-body">
+							<MarkdownContent isStreaming={running && item === last}>{item.block.text || ""}</MarkdownContent>
+						</div>
+					</details>
+				) : (
+					<WorkLanes
+						{...line}
+						quiet={item.quiet}
+						units={item.units}
+						marked={!nested && item === marked}
+						note={item === holding && quiet ? thinking : undefined}
+					/>
+				)}
 			</div>
 		);
 	};
 
-	// The answer's hairline sweeps once, only when the reader watched the run end.
-	const sweep = watchedLive && status === "completed" && !reducedMotion;
-	const showHeader = hasWork || status !== "completed";
-
+	const duration = formatRunDuration(executionTime);
 	return (
-		<div ref={root} className="mf-tx" data-agent-transcript="1"
+		<InsideTurn.Provider value>
+		<div
+			ref={root}
+			className="mf-tx"
+			data-agent-transcript="1"
+			data-run-status={status}
+			data-watched={animate ? "" : undefined}
 			onClickCapture={(event) => {
-				if ((event.target as HTMLElement).closest("summary, button") &&
-						!(event.target as HTMLElement).closest("[data-work-toggle]")) setKeepOpen(true);
-			}}>
-			{showHeader && (
-				<RunHeader
-					ref={header}
-					status={status}
-					mark={mark}
-					label={label}
-					clock={running ? clockOf(seconds ?? 0) : null}
-					stats={stats}
-					foldable={canFold}
-					open={workOpen}
-					controls={regionId}
-					toggleTitle={canFold ? (workOpen ? labels.collapse : labels.expand) : undefined}
-					onToggle={toggle}
+				// A step the reader opened stays where it is.
+				const step = (event.target as HTMLElement).closest("button.mf-tx-lane-row, .mf-tx-reasoning > summary");
+				if (step) stopFollowing();
+				if (step && !folded && !step.hasAttribute("data-work-toggle")) setOpened(true);
+			}}
+		>
+			{canFold && (folded || opened) && notes.length > 0 && (
+				<FoldedWork
+					label={[
+						labels.worked(duration),
+						foldedWork.length > 0 && labels.steps(foldedWork.length),
+						foldedFailures > 0 && labels.someFailed(foldedFailures),
+					].filter(Boolean).join(" · ")}
+					open={!hidden}
+					controls={notes.map((item) => `${regionId}-${item.index}`).join(" ")}
+					title={hidden ? labels.expand : labels.collapse}
+					ref={toggle}
+					onToggle={() => {
+						holdToggle();
+						setFolded(true);
+						setOpened(hidden);
+					}}
 				/>
 			)}
-			<div id={regionId} className="mf-tx-rail" data-activity-panel
-				hidden={!hasWork || (canFold && !workOpen)}
-				role="region" aria-label={labels.activityRegion}>
+			{/* Read out by the status below, a sentence at a time, not by the token. */}
+			<div className="mf-tx-flow" aria-live={watched ? "off" : undefined}>
 				{flow.map(renderItem)}
+				{tail && (
+					<div className="mf-tx-lane-row mf-tx-tail" data-run-line={edge} data-failed={edge === "none" ? "" : undefined} data-live={edge === "run" && !nested ? "" : undefined}>
+						<span className="mf-tx-slot" data-live-edge={nested ? undefined : edge} aria-hidden>
+							{(edge === "none" || nested) && <span className="mf-tx-dot" data-failed={edge === "none" ? "" : undefined} />}
+						</span>
+						<span className="mf-tx-lane-text">
+							<span className="mf-tx-lane-title">
+								<Phrase text={tail} animate={animate} />
+							</span>
+						</span>
+					</div>
+				)}
 			</div>
-			{transcript.blocks.map((block, index) => isAnswer(index) ? (
-				<div key={block.id} id={`${regionId}-${index}`} data-transcript-block={block.id}
-					className="mf-tx-answer" data-after-work={showHeader ? "" : undefined}
-					data-sweep={sweep ? "" : undefined}>
-					{renderText(stripCitationMarkers(block.text || ""), false)}
-				</div>
-			) : null)}
+			{watched && !nested && (
+				<span className="sr-only" role="status" aria-atomic="true">
+					{spoken}
+				</span>
+			)}
+			{!nested && <LiveEdge
+				state={edge}
+				mark={activityMark ?? (waitingMark ? () => waitingMark : packageMark)}
+				watched={watched}
+				fresh={fresh}
+				reducedMotion={reducedMotion}
+			/>}
 		</div>
+		</InsideTurn.Provider>
 	);
 }

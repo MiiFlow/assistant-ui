@@ -1,3 +1,7 @@
+/** Bubbles from content the reader opens or closes: the list stops following the
+ *  bottom, so what was pressed stays where it is while the content resizes. */
+export const HOLD_POSITION = "chat-hold-position";
+
 /** How close to the bottom counts as "at the live edge". */
 export const EDGE_PX = 24;
 

@@ -5,6 +5,19 @@
 ### Features
 
 - **Steps say what they do (`types/streaming.ts`, `types/transcript.ts`, `styled/transcript/WorkLanes.tsx`)**: a tool frame may carry `tool_active` and `tool_done` ("Searching the web for shoe sales", "Searched 14 websites for shoe sales"), read as `StreamingChunk.toolActive` and `toolDone`. A running or finished step shows them, and a step that has them no longer shows its tool's code name on hover or when expanded. `tool_hidden` (`toolHidden`) leaves a step out, in the transcript and in specialists. `tool_label` names an approval. Without these fields steps read as before.
+- **One mark follows the reply (`styled/TranscriptFlow.tsx`, `styled/transcript/LiveEdge.tsx`)**: the activity mark leaves the send button, sits beside the step under way, narrows into the writing cursor, breathes while the reply waits for the reader and rests under the latest reply. It animates only while it travels. `MessageComposer`'s send, stop and queue buttons carry `data-chat-send`; put it on a custom one to give the mark its start.
+- **A turn reads in order (`styled/TranscriptFlow.tsx`, `styled/transcript/flow.ts`, `styled/transcript/WorkLanes.tsx`)**: the "Working" header, call count and rail are gone. Lookups between two sentences are one line that opens; changes, decisions, specialists and host-owned work keep their own. Nothing moves or folds when a run ends. With the new `isLatest` prop on `Message`, an earlier turn with more than four notes folds them into one line, out of the reader's sight, and the latest one shows "Worked for 17s" beside its time.
+- **Even text, readable steps (`hooks/use-smooth-text.ts`, `styled/transcript/Phrase.tsx`)**: streamed text is released at an even pace, never more than 0.3 s behind and in full when the stream ends. A step's words change in place, stay long enough to read, and are skipped when the step is over within 0.4 s.
+- **Waiting says more (`styled/transcript/labels.ts`)**: "Thinking" after 0.4 s, "Thinking it through" after 8 s, the elapsed time from 20 s. Screen readers hear finished sentences, step results and requests for a decision instead of tokens.
+- **Lost connections (`client/stream-liveness.ts`)**: `createStreamLiveness` takes `onQuiet`, called when an unfinished stream has been silent for 30 s and when it speaks again. A message with `metadata.connection_lost` reads "Reconnecting".
+
+### Behavior changes
+
+- `ActivityLabels`: `waiting` now defaults to "Waiting for you". New: `thinking`, `thinkingLong`, `reconnecting`, `background`, `needsAttention`, `complete`, `steps`, `andMore`, `someFailed`. Removed with the header: `activityRegion` and the labels for grouped specialists and parallel work.
+- A host that sends an empty transcript (`{ version: 1, status: "running", blocks: [] }`) before the first output gets the waiting line in the place of the first sentence. `waitingLabel`, then `message.statusText`, replace its "Thinking".
+- A step never shows its tool's code name, on hover or when opened, with or without labels. `ActivityLabels.calls` is removed and `failed` reads "This reply stopped before it finished".
+- `decodeFrame` is removed, and waiting text is plain instead of resolving out of random characters.
+- `MediaGenerationCard` shows how long a generation has taken from 20 s, and has no moving colour field.
 
 ### Fixes
 

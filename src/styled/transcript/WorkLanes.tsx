@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { AgentTranscript } from "../../types/transcript";
-import { TEXT_SHIMMER_STYLE, formatDuration, formatElapsed } from "../reasoning/atoms";
+import { formatDuration, formatElapsed } from "../reasoning/atoms";
+import { Chevron } from "../reasoning/icons";
 import { SubagentBody, humanizeHandle } from "../reasoning/SubagentBlock";
 import { humanizeToolName } from "../reasoning/tool-label";
 import { stripCitationMarkers } from "../../utils/citations";
 import { specialistCalls, type WorkUnit } from "./flow";
 import type { ActivityLabels } from "./labels";
-
+import { Phrase, useReadable } from "./Phrase";
 import { useToolActivity, type ToolActivity } from "./ToolActivity";
 
 type RunStatus = AgentTranscript["status"];
@@ -49,9 +50,6 @@ export function failureSummary(text?: string): string {
 	return reason.length > 160 ? `${reason.slice(0, 159).trimEnd()}…` : reason;
 }
 
-/** Whether the server gave the step words for a person. */
-const isLabelled = (chunk: WorkUnit["chunk"]) => !!(chunk.toolActive || chunk.toolDone);
-
 function describe(unit: WorkUnit, status: LaneStatus, labels: ActivityLabels) {
 	if (unit.kind === "subagent") {
 		const data = unit.data;
@@ -59,9 +57,9 @@ function describe(unit: WorkUnit, status: LaneStatus, labels: ActivityLabels) {
 		const current = calls[calls.length - 1];
 		const action =
 			status === "done"
-				? `${labels.done} · ${labels.calls(calls.length)}`
+				? ""
 				: status === "failed"
-					? failureSummary(data.result) || labels.failed
+					? failureSummary(data.result) || labels.stepFailed
 					: status === "interrupted"
 						? labels.interrupted
 						: status === "waiting"
@@ -69,15 +67,14 @@ function describe(unit: WorkUnit, status: LaneStatus, labels: ActivityLabels) {
 							: current
 								? current.toolActive || current.toolDescription || humanizeToolName(current.toolName)
 								: status === "running" ? labels.working : labels.queued;
-		const title = humanizeHandle(data.subagentType);
-		return { title, handle: `${title}: ${action}`, action };
+		return { title: humanizeHandle(data.subagentType), action };
 	}
 	const chunk = unit.chunk;
 	const approvalLabel = chunk.approvalOutcome === "approved"
 		? labels.approved
 		: chunk.approvalOutcome === "denied" ? labels.declined : null;
 	const action = status === "failed"
-		? failureSummary(chunk.content) || labels.failed
+		? failureSummary(chunk.content) || labels.stepFailed
 		: approvalLabel ?? (
 			status === "interrupted"
 				? labels.interrupted
@@ -91,15 +88,10 @@ function describe(unit: WorkUnit, status: LaneStatus, labels: ActivityLabels) {
 	// is said to have happened; every other state keeps the plain phrase.
 	const said = status === "running" ? chunk.toolActive : status === "done" ? chunk.toolDone : null;
 	const title = said || chunk.toolDescription || humanizeToolName(chunk.toolName);
-	return {
-		title,
-		// Hover reads a cut-off label in full; the code name is for a step without one.
-		handle: isLabelled(chunk) ? title : chunk.toolName ?? "",
-		action,
-	};
+	return { title, action };
 }
 
-/** What a labelled step was asked, in words: "Campaigns: Brand, PMax · Window: 7d". */
+/** What a step was asked, in words: "Campaigns: Brand, PMax · Window: 7d". */
 function askedFor(args: Record<string, unknown> | undefined): string {
 	return Object.entries(args ?? {})
 		.map(([key, value]) => {
@@ -117,20 +109,12 @@ function askedFor(args: Record<string, unknown> | undefined): string {
 }
 
 function ToolOutput({ unit, status }: { unit: WorkUnit; status: LaneStatus }) {
-	const { toolName, toolArgs, content } = unit.chunk;
-	const labelled = isLabelled(unit.chunk);
-	const args = toolArgs && Object.keys(toolArgs).length > 0 ? JSON.stringify(toolArgs) : "";
-	const asked = labelled ? askedFor(toolArgs) : "";
+	const { toolArgs, content } = unit.chunk;
+	const asked = askedFor(toolArgs);
 	const pending = status === "running" || status === "queued";
 	return (
 		<div className="mf-tx-term">
 			{asked && <><span className="mf-tx-term-args">{asked}</span>{"\n"}</>}
-			{!labelled && (
-				<>
-					<span>{`$ ${toolName ?? ""}${args ? ` ${args.length > 400 ? `${args.slice(0, 400)}…` : args}` : ""}`}</span>
-					{"\n"}
-				</>
-			)}
 			<span className="mf-tx-term-out">
 				{content ? stripCitationMarkers(content).trim() || "No result." : pending ? "The result appears here when this step finishes." : "No result."}
 			</span>
@@ -138,164 +122,207 @@ function ToolOutput({ unit, status }: { unit: WorkUnit; status: LaneStatus }) {
 	);
 }
 
-function Lane({
-	unit,
-	run,
-	now,
-	fork,
-	labels,
-	reducedMotion,
-	enter,
-}: {
-	unit: WorkUnit;
+/** A running step says how long it has been only once that is worth knowing. */
+export const LONG_STEP_SECONDS = 20;
+
+/** The tick, cross or dot in a line's icon slot. The live mark sits over an
+ *  empty slot, so nothing is drawn under it. */
+function StepIcon({ status, partial, draw }: { status: LaneStatus; partial: boolean; draw: boolean }) {
+	const path = partial
+		? "M8 3v6M8 12.5v.1"
+		: status === "done"
+			? "M3 8.6l3.4 3.3L13 4.6"
+			: status === "failed"
+				? "M4 4l8 8M12 4l-8 8"
+				: status === "interrupted"
+					? "M4 8h8"
+					: null;
+	if (!path) return <span className="mf-tx-dot" data-on={status === "running" ? "" : undefined} />;
+	return (
+		<svg className="mf-tx-icon" data-draw={draw ? "" : undefined} viewBox="0 0 16 16" fill="none" aria-hidden>
+			<path d={path} pathLength={1} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+		</svg>
+	);
+}
+
+interface LineProps {
 	run: RunStatus;
 	now: number;
-	fork: boolean;
 	labels: ActivityLabels;
-	reducedMotion: boolean;
-	enter: boolean;
+	/** On screen while it ran: its changes may move. */
+	animate: boolean;
+	/** The live mark sits in this line's slot. */
+	marked?: boolean;
+	/** What the agent does while this line is the last thing that happened. */
+	note?: string;
+}
+
+/** Everything a line shows that must change together. */
+interface LineView {
+	key: string;
+	title: string;
+	action: string;
+	status: LaneStatus;
+	/** Some of the lookups the line stands for failed. */
+	partial?: boolean;
+}
+
+/** One line, and what it opens to. */
+function Line({
+	view,
+	lead = false,
+	animate,
+	marked = false,
+	note,
+	time,
+	writes,
+	doneLabel,
+	defaultOpen = false,
+	children,
+}: {
+	view: LineView;
+	/** A specialist: its name leads the line. */
+	lead?: boolean;
+	animate: boolean;
+	marked?: boolean;
+	note?: string;
+	time?: string;
+	writes?: string | null;
+	doneLabel?: string;
+	defaultOpen?: boolean;
+	children: ReactNode;
 }) {
 	const [expanded, setExpanded] = useState<boolean | null>(null);
-	const resolveActivity = useToolActivity();
-	const activity = unit.kind === "tool" ? resolveActivity(unit.chunk) : undefined;
-	const open = expanded ?? activity?.defaultExpanded ?? false;
-	const status = laneStatus(unit, run, activity);
-	const { title, handle, action: toolAction } = describe(unit, status, labels);
-	const action = activity?.label ?? toolAction;
-	const seconds = activity ? undefined : laneSeconds(unit, status, now);
-	const running = status === "running";
-	const shimmer = running && !reducedMotion ? TEXT_SHIMMER_STYLE : undefined;
-	// A running specialist's news is what it is doing; a running tool's is itself.
-	const shimmerAction = unit.kind === "subagent";
+	const open = expanded ?? defaultOpen;
+	const shown = useReadable(view, animate);
+	// What the line was when it appeared never performs; what it becomes does.
+	const [bornAs] = useState(view.status);
+	// Its words come in late only the first time it runs. Another lookup joining
+	// a finished line exchanges words that are already there.
+	const [arriving, setArriving] = useState(animate && view.status === "running");
+	if (arriving && shown.status !== "running") setArriving(false);
+	const live = marked && shown.status === "running";
+	const icon = marked ? null : <StepIcon status={shown.status} partial={!!shown.partial} draw={animate && shown.status !== bornAs} />;
 	return (
-		<div className={`mf-tx-lane${enter ? " mf-tx-enter" : ""}`} data-status={status}>
-			{fork && running && !reducedMotion && <span className="mf-tx-flow" aria-hidden />}
+		<div
+			className="mf-tx-lane"
+			data-status={shown.status}
+			data-live={live ? "" : undefined}
+			data-lead={lead ? "" : undefined}
+			data-partial={shown.partial ? "" : undefined}
+			data-arrived={arriving ? "" : undefined}
+		>
 			<button
 				type="button"
 				className="mf-tx-lane-row mf-focus"
-				title={activity ? undefined : handle || undefined}
+				title={[shown.title, shown.action].filter(Boolean).join(": ")}
 				aria-expanded={open}
 				onClick={() => setExpanded(!open)}
 			>
-				<span className="mf-tx-led" aria-hidden />
-				<span className="mf-tx-lane-name">
-					<span className="mf-tx-lane-title" style={shimmerAction ? undefined : shimmer}>
-						{activity?.title ?? title}
-					</span>
-					{unit.kind === "tool" && unit.chunk.toolWrites && <span className="mf-tx-tag">{labels.write}</span>}
+				<span className="mf-tx-slot" data-live-edge={marked ? "run" : undefined} aria-hidden>
+					{icon}
 				</span>
-				{action && (
-					<span className="mf-tx-lane-act" style={shimmerAction ? shimmer : undefined}>
-						{action}
+				<span className="mf-tx-lane-text">
+					<span className="mf-tx-lane-title" data-lead={lead ? "" : undefined}>
+						<Phrase text={shown.title} animate={animate} />
 					</span>
-				)}
-				<span className="mf-tx-lane-time">
-					{seconds == null ? "" : running ? formatElapsed(seconds) : formatDuration(seconds)}
+					{/* Spaces and dots are text, so the line also reads right aloud. */}
+					{writes && <>{" "}<span className="mf-tx-tag">{writes}</span></>}
+					{/* A specialist's name does not say it finished; the tick does, to the eye. */}
+					{lead && shown.status === "done" && <span className="sr-only"> {doneLabel}</span>}
+					{shown.action && <span className="mf-tx-lane-act">{lead ? " " : " · "}{shown.action}</span>}
+					{note && <span className="mf-tx-note"> · {note}</span>}
+					{time && <span className="mf-tx-lane-time"> · {time}</span>}
+					<span className="mf-tx-chev" aria-hidden>
+						<Chevron size={11} />
+					</span>
 				</span>
 			</button>
-			{open && (
-				<div className="mf-tx-lane-body">
-					{activity?.details ?? (unit.kind === "subagent" ? <SubagentBody data={unit.data} interrupted={status === "interrupted"} /> : <ToolOutput unit={unit} status={status} />)}
-				</div>
-			)}
+			{open && <div className="mf-tx-lane-body">{children}</div>}
 		</div>
 	);
 }
 
-/**
- * Work on the rail. One unit is a single row; several that ran together fork
- * into lanes with a shared header, and merge into one summary line once every
- * lane has returned — including what running them together saved.
- */
-export function WorkLanes({
-	units,
-	run,
-	now,
-	labels,
-	reducedMotion,
-	animate,
-}: {
-	units: WorkUnit[];
-	run: RunStatus;
-	now: number;
-	labels: ActivityLabels;
-	reducedMotion: boolean;
-	/** Animate lanes that arrive after mount (a live run, never a replay). */
-	animate: boolean;
-}) {
-	// Lanes present at mount never animate. Read-only after init: a lane's
-	// entrance class stays on it, and a CSS animation runs once per element.
-	const [atMount] = useState(() => new Set(units.map((u) => u.id)));
-	const fork = units.length > 1;
+/** One unit of work on its own line. `detail` lists it inside an opened line. */
+function Lane({ unit, run, now, labels, animate, marked, note, detail = false }: LineProps & { unit: WorkUnit; detail?: boolean }) {
 	const resolveActivity = useToolActivity();
-	const statuses = units.map((unit) => laneStatus(unit, run, unit.kind === "tool" ? resolveActivity(unit.chunk) : undefined));
-	const live = statuses.filter((s) => s === "running").length;
-	const settled = statuses.every((s) => s === "done" || s === "failed");
-	const kinds = new Set(units.map((u) => u.kind));
-	const title =
-		kinds.size > 1
-			? labels.tasks(units.length)
-			: kinds.has("subagent")
-				? labels.specialists(units.length)
-				: labels.toolCalls(units.length);
-
-	let merge: { lead: string; figures: string[]; gain: string | null } | null = null;
-	if (fork && settled) {
-		const timed = units.every((u) => u.startedAt != null && u.endedAt != null);
-		merge = {
-			lead: labels.returned(statuses.filter((s) => s === "done").length, units.length),
-			figures: [],
-			gain: null,
-		};
-		if (timed) {
-			const start = Math.min(...units.map((u) => u.startedAt!));
-			const end = Math.max(...units.map((u) => u.endedAt!));
-			const wall = (end - start) / 1000;
-			const total = units.reduce((sum, u) => sum + (u.endedAt! - u.startedAt!) / 1000, 0);
-			if (wall > 0) {
-				merge.figures = [labels.elapsed(formatDuration(wall)), labels.totalWork(formatDuration(total))];
-				const factor = total / wall;
-				if (factor >= 1.1) merge.gain = labels.faster(factor.toFixed(1));
-			}
-		}
-	}
-
-	const lanes = units.map((unit) => {
-		const enter = animate && !atMount.has(unit.id);
-		return (
-			<Lane
-				key={unit.id}
-				unit={unit}
-				run={run}
-				now={now}
-				fork={fork}
-				labels={labels}
-				reducedMotion={reducedMotion}
-				enter={enter}
-			/>
-		);
-	});
-
-	if (!fork) return <div className="mf-tx-lanes">{lanes}</div>;
+	const activity = unit.kind === "tool" ? resolveActivity(unit.chunk) : undefined;
+	const status = laneStatus(unit, run, activity);
+	const { title, action } = describe(unit, status, labels);
+	const seconds = activity ? undefined : laneSeconds(unit, status, now);
+	const running = status === "running";
+	const time =
+		seconds == null
+			? undefined
+			: running
+				? seconds >= LONG_STEP_SECONDS || detail
+					? formatElapsed(seconds)
+					: undefined
+				: detail
+					? formatDuration(seconds)
+					: undefined;
+	const view = { title: activity?.title ?? title, action: activity?.label ?? action, status };
 	return (
-		<div>
-			<div className="mf-tx-grp-head">
-				<span className="mf-tx-caps">{labels.parallel}</span>
-				<span className="mf-tx-grp-title">{title}</span>
-				{live > 0 && run === "running" && <span className="mf-tx-grp-live">{labels.running(live)}</span>}
-			</div>
-			<div className="mf-tx-lanes" data-fork="" data-merged={merge ? "" : undefined}>
-				{lanes}
-			</div>
-			{merge && (
-				<div className="mf-tx-merge">
-					<span className="mf-tx-merge-lead">{merge.lead}</span>
-					{merge.figures.map((figure, i) => (
-						<span key={i}>{figure}</span>
-					))}
-					{merge.gain && <span className="mf-tx-merge-gain">{merge.gain}</span>}
-				</div>
-			)}
-		</div>
+		<Line
+			view={{ ...view, key: `${status}|${view.title}|${view.action}` }}
+			lead={unit.kind === "subagent"}
+			doneLabel={labels.done}
+			animate={animate}
+			marked={marked}
+			note={note}
+			time={time}
+			writes={unit.kind === "tool" && unit.chunk.toolWrites ? labels.write : null}
+			defaultOpen={activity?.defaultExpanded}
+		>
+			{activity?.details ??
+				(unit.kind === "subagent" ? (
+					<SubagentBody data={unit.data} interrupted={status === "interrupted"} />
+				) : (
+					<ToolOutput unit={unit} status={status} />
+				))}
+		</Line>
 	);
+}
+
+/**
+ * The lookups between two sentences, as one line: what is being looked up now,
+ * then the last thing found and how many more there were. It opens to each.
+ */
+function LookupLine({ units, run, now, labels, animate, marked, note }: LineProps & { units: WorkUnit[] }) {
+	const states = units.map((unit) => laneStatus(unit, run));
+	const running = units.filter((_, i) => states[i] === "running");
+	const failed = states.filter((s) => s === "failed").length;
+	const only = units.length === 1;
+	// Speak for the newest step under way, else the newest that came back.
+	const subject = running[running.length - 1] ?? units[states.indexOf("waiting")] ?? units[states.lastIndexOf("done")] ?? units[units.length - 1]!;
+	const subjectStatus = states[units.indexOf(subject)]!;
+	const status: LaneStatus =
+		!running.length && states.includes("interrupted") ? "interrupted" : subjectStatus;
+	const said = describe(subject, subjectStatus, labels);
+	const others = (running.length || units.length) - 1;
+	const title = others > 0 ? labels.andMore(said.title, others) : said.title;
+	const action = !only && failed ? labels.someFailed(failed) : status === subjectStatus ? said.action : labels.interrupted;
+	const longest = Math.max(0, ...running.map((unit) => laneSeconds(unit, "running", now) ?? 0));
+	return (
+		<Line
+			view={{ key: `${status}|${title}|${action}`, title, action, status, partial: !only && failed > 0 && status === "done" }}
+			animate={animate}
+			marked={marked}
+			note={note}
+			time={longest >= LONG_STEP_SECONDS ? formatElapsed(longest) : undefined}
+		>
+			{only ? (
+				<ToolOutput unit={subject} status={subjectStatus} />
+			) : (
+				units.map((unit) => (
+					<Lane key={unit.id} unit={unit} run={run} now={now} labels={labels} animate={false} detail />
+				))
+			)}
+		</Line>
+	);
+}
+
+/** Work in the flow of the conversation: one line per item. */
+export function WorkLanes({ quiet, units, ...line }: LineProps & { quiet: boolean; units: WorkUnit[] }) {
+	return quiet ? <LookupLine units={units} {...line} /> : <Lane unit={units[0]!} {...line} />;
 }

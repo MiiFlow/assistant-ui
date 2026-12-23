@@ -6,7 +6,6 @@ import type { StreamingChunk } from "../../types";
 import type { RunStep } from "./types";
 import { injectBeamerKeyframes } from "../../utils/beamer";
 import { cn } from "../../utils/cn";
-import { DecodingText } from "../ThinkingIndicator";
 import { EASE, MONO_STACK, formatDuration, formatElapsed, ink } from "./atoms";
 import { buildRunSteps, stepsWallClockSeconds } from "./build-steps";
 import { StepBlock } from "./StepBlock";
@@ -401,8 +400,7 @@ const HEADER_STYLE = {
 
 /**
  * The pre-step line: the run has started and there is genuinely nothing to
- * report yet. The label resolves out of noise so the row reads as something
- * being computed rather than as dead air. The mark carries the same breathing
+ * report yet. The mark carries the same breathing
  * halo `ThinkingIndicator` gives this moment elsewhere — one brand beat, not
  * two treatments — and once a second has passed the live counter joins in,
  * turning the wait into measured time.
@@ -461,7 +459,7 @@ function WaitingLine({
 				</span>
 			</span>
 			{label ? (
-				<DecodingText text={label} className="text-[var(--chat-text-subtle)]" />
+				<span className="text-[var(--chat-text-subtle)]">{label}</span>
 			) : (
 				<span style={{ color: ink(52), fontWeight: 500 }}>Working</span>
 			)}

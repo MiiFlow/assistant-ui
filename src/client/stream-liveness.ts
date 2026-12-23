@@ -8,7 +8,16 @@ export class StreamInterruptedError extends Error {
   }
 }
 
-export function createStreamLiveness(reader: ReadableStreamDefaultReader<Uint8Array>, idleMs = 60_000) {
+/** Two missed heartbeats (one every 15 s): the connection is probably gone. */
+const QUIET_MS = 30_000;
+
+export function createStreamLiveness(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  idleMs = 60_000,
+  /** Told when an unfinished stream falls silent, and when it speaks again. */
+  onQuiet?: (quiet: boolean) => void,
+  quietMs = QUIET_MS,
+) {
   let heartbeatSupported = false;
   let terminal = false;
   let done = false;
@@ -24,6 +33,13 @@ export function createStreamLiveness(reader: ReadableStreamDefaultReader<Uint8Ar
         return { done: true as const, value: undefined };
       }
       let timer: ReturnType<typeof setTimeout> | undefined;
+      let quiet = false;
+      const quietTimer = onQuiet && heartbeatSupported && !terminal
+        ? setTimeout(() => {
+            quiet = true;
+            onQuiet(true);
+          }, quietMs)
+        : undefined;
       try {
         const read = reader.read();
         // Older servers do not send heartbeats. Never time out a legitimate
@@ -38,9 +54,11 @@ export function createStreamLiveness(reader: ReadableStreamDefaultReader<Uint8Ar
             })])
           : await read;
         if (result.done && !terminal) throw new StreamInterruptedError();
+        if (quiet) onQuiet?.(false);
         return result;
       } finally {
         if (timer !== undefined) clearTimeout(timer);
+        if (quietTimer !== undefined) clearTimeout(quietTimer);
       }
     },
   };

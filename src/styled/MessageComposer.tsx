@@ -912,9 +912,10 @@ export const MessageComposer = forwardRef<HTMLDivElement, MessageComposerProps>(
                   type="button"
                   onClick={onStopStreaming}
                   aria-label="Stop generating"
+                  data-chat-send=""
                   className="chat-composer-action"
                 >
-                  <Square size={14} fill="currentColor" />
+                  <Square size={14} fill="currentColor" className="chat-action-icon" data-shape="stop" />
                 </button>
               ) : isSendPending ? (
                 <>
@@ -948,12 +949,13 @@ export const MessageComposer = forwardRef<HTMLDivElement, MessageComposerProps>(
                   // An upload in progress does not disable it: the send waits.
                   disabled={!hasContent || isSubmitDisabled || sendBlockedByTurn}
                   aria-label={isStreaming ? "Queue message" : "Send message"}
+                  data-chat-send=""
                   className="chat-composer-action"
                 >
                   {isSubmitting ? (
                     <Loader2 size={16} className="animate-spin" />
                   ) : (
-                    <ArrowUp size={16} />
+                    <ArrowUp size={16} className="chat-action-icon" />
                   )}
                 </button>
               )

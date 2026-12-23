@@ -294,6 +294,24 @@
   cursor: pointer;
   transition: filter 120ms;
 }
+/* The arrow becomes a stop square, and back, instead of being swapped. */
+.chat-action-icon {
+  animation: chat-action-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.chat-action-icon[data-shape="stop"] {
+  --chat-action-from: scale(0.4) rotate(45deg);
+}
+@keyframes chat-action-in {
+  from {
+    opacity: 0;
+    transform: var(--chat-action-from, translateY(5px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-action-icon {
+    animation: none;
+  }
+}
 .chat-composer-action:hover:not(:disabled) {
   filter: brightness(0.92);
 }

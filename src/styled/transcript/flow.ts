@@ -22,7 +22,8 @@ export type WorkUnit =
 export type FlowItem =
 	| { type: "text"; id: string; index: number; block: TranscriptBlock }
 	| { type: "reasoning"; id: string; index: number; block: TranscriptBlock }
-	| { type: "work"; id: string; index: number; units: WorkUnit[] };
+	/** `quiet` work only looked something up; consecutive quiet work is one line. */
+	| { type: "work"; id: string; index: number; quiet: boolean; units: WorkUnit[] };
 
 function toolUnit(block: TranscriptBlock): WorkUnit | null {
 	const chunk = block.chunk;
@@ -62,55 +63,35 @@ function subagentUnit(block: TranscriptBlock, chunks: readonly StreamingChunk[])
 	};
 }
 
-/**
- * Whether `unit` ran alongside the group rather than after it.
- *
- * Specialists that share a dispatch step were launched by one gather — the
- * orchestrator's fact. Tools in one step may run staged or throttled, so for
- * them concurrency is read from measured intervals: the unit started before
- * some member of the group had returned.
- */
-function runsAlongside(group: readonly WorkUnit[], unit: WorkUnit): boolean {
-	if (unit.step == null || group.some((member) => member.step !== unit.step)) return false;
-	if (unit.kind === "subagent" && group.every((member) => member.kind === "subagent")) return true;
-	if (unit.startedAt == null) return false;
-	return group.some(
-		(member) =>
-			member.startedAt != null &&
-			member.startedAt <= unit.startedAt! &&
-			(member.endedAt == null ? !member.finished : member.endedAt > unit.startedAt!),
-	);
+/** A lookup: a tool that declares it changes nothing. One that declares nothing
+ *  may well change something, so it is not passed off as a lookup. A change, a decision, a specialist or host-owned work is news of
+ *  its own, so it always keeps its own line. */
+function isQuiet(unit: WorkUnit, ownsLine: (chunk: StreamingChunk) => boolean): boolean {
+	return unit.kind === "tool" && unit.chunk.toolWrites === false && !unit.chunk.approvalOutcome && !ownsLine(unit.chunk);
 }
 
 /**
- * The rail's items in transcript order: speech, reasoning, and work — where
- * consecutive work that ran concurrently is gathered into one item so it can
- * be drawn as a fork rather than as a sequence.
+ * The turn in transcript order: speech, reasoning, and work, with the lookups
+ * between two sentences gathered into one line.
  */
 export function buildFlow(
 	blocks: AgentTranscript["blocks"],
 	chunks: readonly StreamingChunk[],
-	include: (index: number) => boolean,
+	ownsLine: (chunk: StreamingChunk) => boolean = () => false,
 ): FlowItem[] {
 	const items: FlowItem[] = [];
 	blocks.forEach((block, index) => {
-		if (block.withdrawn || !include(index)) return;
+		if (block.withdrawn) return;
 		if (block.kind === "text" || block.kind === "reasoning") {
-			items.push(
-				block.kind === "text"
-					? { type: "text", id: block.id, index, block }
-					: { type: "reasoning", id: block.id, index, block },
-			);
+			items.push({ type: block.kind, id: block.id, index, block });
 			return;
 		}
 		const unit = block.kind === "tool" ? toolUnit(block) : subagentUnit(block, chunks);
 		if (!unit) return;
+		const quiet = isQuiet(unit, ownsLine);
 		const last = items[items.length - 1];
-		if (last?.type === "work" && runsAlongside(last.units, unit)) {
-			last.units.push(unit);
-			return;
-		}
-		items.push({ type: "work", id: block.id, index, units: [unit] });
+		if (quiet && last?.type === "work" && last.quiet) last.units.push(unit);
+		else items.push({ type: "work", id: block.id, index, quiet, units: [unit] });
 	});
 	return items;
 }

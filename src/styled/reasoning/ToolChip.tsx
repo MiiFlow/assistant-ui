@@ -168,6 +168,7 @@ export function ToolChip({ tool }: { tool: RunStepTool }) {
 			{isRunning ? (
 				<span
 					aria-hidden
+					className="mf-chip-caret"
 					style={{
 						marginLeft: 7,
 						width: 2,
