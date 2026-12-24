@@ -37,11 +37,14 @@ export function formatRunDuration(seconds: number | undefined): string | null {
 	return seconds < 60 ? `${Math.floor(seconds)}s` : `${Math.floor(seconds / 60)}m ${Math.floor(seconds % 60)}s`;
 }
 
+/** `cutOff`: the run ended while this text was being written. */
+type RenderText = (text: string, streaming?: boolean, cutOff?: boolean) => ReactNode;
+
 /** Speech as it is written, released evenly while it is the live edge. `open`:
  *  more may still come, so unfinished Markdown is not shown raw. */
-function Speech({ text, live, open, render }: { text: string; live: boolean; open: boolean; render: (text: string, live?: boolean) => ReactNode }) {
+function Speech({ text, live, open, cut, render }: { text: string; live: boolean; open: boolean; cut: boolean; render: RenderText }) {
 	const shown = useSmoothText(text, live);
-	return <>{render(stripCitationMarkers(shown), open)}</>;
+	return <>{render(stripCitationMarkers(shown), open, cut)}</>;
 }
 
 /** One item's place in the flow. It enters once, if it was added in front of
@@ -83,7 +86,7 @@ export function TranscriptFlow({
 	isStreaming?: boolean;
 	executionTime?: number;
 	streamStartedAt?: number;
-	renderText: (text: string, streaming?: boolean) => ReactNode;
+	renderText: RenderText;
 	/** Host mark for the live edge; the package's unbranded mark otherwise. */
 	activityMark?: ActivityMarkRenderer;
 	/** Host faces for specialists; the package draws plain ones otherwise. */
@@ -255,7 +258,7 @@ export function TranscriptFlow({
 			>
 				{item.type === "text" ? (
 					<>
-						<Speech text={item.block.text || ""} live={live} open={running && item === last} render={renderText} />
+						<Speech text={item.block.text || ""} live={live} open={running && item === last} cut={!running && !!item.block.interrupted} render={renderText} />
 						{/* The last line of a stopped reply says so already. */}
 						{item.block.interrupted && !(status === "stopped" && current) && <p className="mf-tx-note">{labels.responseInterrupted}</p>}
 					</>

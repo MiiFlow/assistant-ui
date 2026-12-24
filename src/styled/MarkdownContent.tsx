@@ -32,6 +32,9 @@ export interface MarkdownContentProps {
 	 *  repaired (an open `**` or fence is closed) so the styled form appears
 	 *  from the first token, and newly arrived words fade in. */
 	isStreaming?: boolean;
+	/** The text was cut off and will not go on. Its tail is repaired as while it
+	 *  streamed, so what was held back then does not show now. */
+	cutOff?: boolean;
 	/** Per-word mount fade on the live block. Only honoured while
 	 *  `isStreaming`; reduced-motion viewers never get it. Default true. */
 	animateText?: boolean;
@@ -95,6 +98,7 @@ export function MarkdownContent({
 	baselineFontSize,
 	darkCodeTheme,
 	isStreaming = false,
+	cutOff = false,
 	animateText = true,
 }: MarkdownContentProps) {
 	// `ChatRenderContext` carries only the render inputs (chip resolver,
@@ -136,6 +140,7 @@ export function MarkdownContent({
 
 	const blocks = useMemo(() => splitBlocks(children), [children]);
 	const last = blocks.length - 1;
+	const unfinished = isStreaming || cutOff;
 	const animateLive = isStreaming && animateText && !reducedMotion;
 	// Keys of the units that have streamed with the fade on; they keep it, so
 	// a finished unit's word spans don't unwrap (a re-parse and a reflow).
@@ -159,16 +164,20 @@ export function MarkdownContent({
 					if (block.kind === "list") {
 						const Tag = block.ordered ? "ol" : "ul";
 						const lastItem = block.items.length - 1;
+						const items = unfinished && isLastBlock
+							? [...block.items.slice(0, -1), repairTail(block.items[lastItem]!)].filter(Boolean)
+							: block.items;
+						if (items.length === 0) return null;
 						return (
 							<Tag key={i} start={block.ordered && block.start !== 1 ? block.start : undefined}>
 								<ListUnwrapContext.Provider value={true}>
-									{block.items.map((item, j) => {
+									{items.map((item, j) => {
 										const live = isStreaming && isLastBlock && j === lastItem;
 										const key = `${i}-${j}`;
 										return (
 											<MarkdownBlock
 												key={key}
-												source={live ? repairTail(item) : item}
+												source={item}
 												animate={animateFor(key, live)}
 											/>
 										);
@@ -179,10 +188,12 @@ export function MarkdownContent({
 					}
 					const live = isStreaming && isLastBlock;
 					const key = String(i);
+					const source = unfinished && isLastBlock ? repairTail(block.raw) : block.raw;
+					if (!source) return null;
 					return (
 						<MarkdownBlock
 							key={key}
-							source={live ? repairTail(block.raw) : block.raw}
+							source={source}
 							animate={animateFor(key, live)}
 						/>
 					);

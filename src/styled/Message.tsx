@@ -567,13 +567,21 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 			return replaceMediaUrls(stripInlineMarkers(message.textContent).trim(), medias);
 		}, [message.textContent, medias]);
 
-		const renderContent = (text = message.textContent, blockStreaming = !!isStreaming) => {
+		const renderContent = (text = message.textContent, blockStreaming = !!isStreaming, cutOff = false) => {
 			if (!text) return null;
-			const parts = text === message.textContent ? contentParts : parseContentWithInlineMarkers(
-				replaceMediaUrls(isStreaming ? trimPartialTrailingMarker(text) : text, medias), true);
+			const whole = text === message.textContent;
+			const written = isStreaming || cutOff ? trimPartialTrailingMarker(text) : text;
+			// The whole text also carries the creatives it did not place itself.
+			const placed = whole && !isStreaming ? placeUnreferencedCreatives(written, medias, visualizations) : written;
+			// Set after a text that breaks off, they are not where it breaks off.
+			const added = cutOff && placed.length > written.length && placed.startsWith(written) ? placed.slice(written.length).trim() : "";
+			const parse = (content: string) => parseContentWithInlineMarkers(replaceMediaUrls(content, medias), true);
+			const parts = whole && !cutOff ? contentParts : parse(added ? written : placed);
+			const cutPart = cutOff && parts ? parts.length - 1 : -1;
+			if (added) parts?.push(...parse(added));
 
 			if (!renderMarkdown) {
-				return <p className="whitespace-pre-wrap">{text === message.textContent ? cleanTextContent : stripInlineMarkers(text)}</p>;
+				return <p className="whitespace-pre-wrap">{whole ? cleanTextContent : stripInlineMarkers(text)}</p>;
 			}
 
 			if (parts && parts.length > 0) {
@@ -590,6 +598,7 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 										onArtifactOpen={onArtifactOpen}
 										key={`text-${idx}`}
 										isStreaming={blockStreaming}
+										cutOff={idx === cutPart}
 										baselineFontSize={baselineFontSize}
 										className={isViewer ? "prose-invert" : ""}>
 										{part.content}
@@ -868,7 +877,10 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 								<div
 									className={cn(
 										"rounded-2xl",
-										isViewer || showAvatar ? "px-4 py-3" : "",
+										isViewer || showAvatar ? "px-4 pt-3" : "",
+										// A transcript's live mark rests in the footer: nothing
+										// may stand between the two.
+										isViewer || (showAvatar && !transcript) ? "pb-3" : "",
 										// The timestamp and invisible hover actions share the
 										// wrapper below. Keep their width from stretching a short
 										// viewer bubble and looking like trailing whitespace.

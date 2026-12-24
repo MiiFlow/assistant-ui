@@ -45,12 +45,12 @@ export function ArtifactInlineCard({
         padding: "10px 14px",
         marginTop: "8px",
         background: isFailed
-          ? "var(--miiflow-artifact-error-bg, #fdecea)"
-          : "var(--miiflow-artifact-bg, #f6f8fa)",
+          ? "var(--miiflow-artifact-error-bg, color-mix(in srgb, var(--chat-error, #b1001b) 8%, transparent))"
+          : "var(--miiflow-artifact-bg, color-mix(in srgb, currentColor 4%, transparent))",
         border: "1px solid",
         borderColor: isFailed
-          ? "var(--miiflow-artifact-error-border, #f1aeb5)"
-          : "var(--miiflow-artifact-border, #d0d7de)",
+          ? "var(--miiflow-artifact-error-border, color-mix(in srgb, var(--chat-error, #b1001b) 40%, transparent))"
+          : "var(--miiflow-artifact-border, color-mix(in srgb, currentColor 18%, transparent))",
         borderRadius: "8px",
         font: "inherit",
         color: "inherit",
@@ -81,8 +81,8 @@ export function ArtifactInlineCard({
             display: "block",
             fontSize: "12px",
             color: isFailed
-              ? "var(--miiflow-artifact-error-text, #b42318)"
-              : "var(--miiflow-artifact-meta, #57606a)",
+              ? "var(--miiflow-artifact-error-text, var(--chat-error, #b1001b))"
+              : "var(--miiflow-artifact-meta, color-mix(in srgb, currentColor 72%, transparent))",
           }}
         >
           {isFailed

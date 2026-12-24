@@ -78,11 +78,14 @@ interface LineView {
 	kind: StepKind;
 }
 
-/** What a line shows now, held long enough to read, and whether it is open. */
-function useLine(view: LineView, animate: boolean, defaultOpen: boolean) {
+/**
+ * What a line shows now, and whether it is open. While the reply runs, each
+ * state is held long enough to read. Once it ends there is only one to show.
+ */
+function useLine(view: LineView, run: RunStatus, animate: boolean, defaultOpen: boolean) {
 	const [expanded, setExpanded] = useState<boolean | null>(null);
 	const open = expanded ?? defaultOpen;
-	const shown = useReadable(view, animate);
+	const shown = useReadable(view, animate && run === "running");
 	// What the line was when it appeared never performs; what it becomes does.
 	const [bornAs] = useState(view.status);
 	return { open, toggle: () => setExpanded(!open), shown, performs: animate && shown.status !== bornAs };
@@ -91,6 +94,7 @@ function useLine(view: LineView, animate: boolean, defaultOpen: boolean) {
 /** One line, and what it opens to. */
 function Line({
 	view,
+	run,
 	animate,
 	more = false,
 	time,
@@ -101,6 +105,7 @@ function Line({
 	children,
 }: {
 	view: LineView;
+	run: RunStatus;
 	animate: boolean;
 	/** It stands for several steps. */
 	more?: boolean;
@@ -112,7 +117,7 @@ function Line({
 	onToggle?: (open: boolean) => void;
 	children: ReactNode;
 }) {
-	const { open, toggle, shown, performs } = useLine(view, animate, defaultOpen);
+	const { open, toggle, shown, performs } = useLine(view, run, animate, defaultOpen);
 	// Its words come in late only the first time it runs. Another lookup joining
 	// a finished line exchanges words that are already there.
 	const [arriving, setArriving] = useState(animate && view.status === "running");
@@ -180,6 +185,7 @@ function Lane({ unit, run, now, labels, animate, detail = false, open = false }:
 	return (
 		<Line
 			view={{ ...view, kind, key: `${status}|${view.title}|${view.action}` }}
+			run={run}
 			animate={animate}
 			time={time}
 			writes={unit.chunk.toolWrites ? labels.write : null}
@@ -216,6 +222,7 @@ function LookupLine({ units, ...line }: LineProps & { units: WorkUnit[] }) {
 	return (
 		<Line
 			view={{ key: `${status}|${title}|${action}`, title, action, status, kind: stepKind(subject.chunk.toolName), partial: !only && failed > 0 && status === "done", stopped: status === "interrupted" && run === "stopped" && (only || !failed) }}
+			run={run}
 			animate={animate}
 			more={!only}
 			aside={unsaid(status, action, subject.chunk.toolDone, labels)}
@@ -239,6 +246,7 @@ function Teammate({ unit, index, run, now, labels, animate, specialistMark = pac
 	const { title, action } = describe(unit, status, run, labels);
 	const { open, toggle, shown, performs } = useLine(
 		{ key: `${status}|${action}`, title, action, status, kind: "tool", stopped: status === "interrupted" && run === "stopped" },
+		run,
 		animate,
 		false,
 	);

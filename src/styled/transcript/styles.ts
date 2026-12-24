@@ -123,6 +123,7 @@ button.mf-tx-lane-row{cursor:pointer}
 .mf-tx-tail{display:flex;align-items:center;gap:10px;margin-top:-2px;min-height:28px;font-size:14px;line-height:20px;color:var(--mf-tx-muted);font-variant-numeric:tabular-nums}
 .mf-tx-tail[data-running]{margin-bottom:calc(-8px - var(--mf-tx-foot-lap,0px))}
 .mf-tx-tail:first-child{margin-top:8px}
+.mf-tx-below{display:flow-root}
 .mf-tx-tail-slot{flex:none;width:28px;height:28px;display:grid;place-items:center}
 
 .mf-tx-lane-body{padding:2px 0 8px 34px;min-width:0}

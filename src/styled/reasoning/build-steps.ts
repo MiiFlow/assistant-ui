@@ -104,13 +104,15 @@ export function buildRunSteps(
 		return step;
 	};
 
+	// Ids count what the reader sees, never a chunk's `sequence` or index: a live
+	// stream and its saved trace number the same work differently, and an id that
+	// changes when one takes over from the other rebuilds an open panel.
 	const startStep = (
 		kind: RunStep["kind"],
 		chunk: StreamingChunk,
-		index: number,
 	): RunStep =>
 		push({
-			id: `${kind}-${chunk.sequence ?? index}`,
+			id: `${kind}-${steps.length}`,
 			sequence: steps.length,
 			kind,
 			status: "completed",
@@ -121,12 +123,12 @@ export function buildRunSteps(
 			endedAt: chunk.endedAt,
 		});
 
-	chunks.forEach((chunk, index) => {
+	chunks.forEach((chunk) => {
 		if (isProse(chunk)) {
 			// An empty thought is a chunk that was opened and never filled —
 			// rendering it would be a blank paragraph.
 			if (!chunk.content || chunk.content.trim().length === 0) return;
-			open = startStep(chunk.type === "planning" ? "planning" : "thinking", chunk, index);
+			open = startStep(chunk.type === "planning" ? "planning" : "thinking", chunk);
 			return;
 		}
 
@@ -138,7 +140,7 @@ export function buildRunSteps(
 			const subtask = chunk.subtaskData;
 			const startedAt = chunk.startedAt;
 			open = push({
-				id: `subtask-${subtask.id}-${index}`,
+				id: `subtask-${subtask.id}-${steps.length}`,
 				sequence: steps.length,
 				kind: "thinking",
 				status: subtask.status === "failed" ? "failed" : "completed",
@@ -186,7 +188,7 @@ export function buildRunSteps(
 						: Math.max(previous.endedAt, chunk.endedAt);
 			} else {
 				push({
-					id: `subagent-${data.subagentId}-${index}`,
+					id: `subagent-${data.subagentId}-${steps.length}`,
 					sequence: steps.length,
 					kind: "subagent",
 					status: groupStatus([data]),
@@ -208,7 +210,7 @@ export function buildRunSteps(
 			// than attaching it to whatever came before.
 			if (!open) {
 				open = push({
-					id: `tools-${chunk.sequence ?? index}`,
+					id: `tools-${steps.length}`,
 					sequence: steps.length,
 					kind: "thinking",
 					status: "completed",
@@ -222,7 +224,7 @@ export function buildRunSteps(
 			const description = chunk.toolDescription?.trim();
 			const hasDescription = !!description;
 			open.tools.push({
-				id: chunk.toolCallId || `${chunk.toolName ?? "tool"}-${index}`,
+				id: chunk.toolCallId || `${chunk.toolName ?? "tool"}-${steps.length}-${open.tools.length}`,
 				name: chunk.toolName || "Tool call",
 				label: hasDescription ? description! : humanizeToolName(chunk.toolName),
 				activeLabel: chunk.toolActive ?? undefined,
