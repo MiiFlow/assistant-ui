@@ -4,6 +4,8 @@ import { isInternalTool } from "../reasoning/build-steps";
 
 interface WorkUnitBase {
 	id: string;
+	/** Its place in the turn. */
+	index: number;
 	block: TranscriptBlock;
 	chunk: StreamingChunk;
 	step?: number | string;
@@ -22,14 +24,16 @@ export type WorkUnit =
 export type FlowItem =
 	| { type: "text"; id: string; index: number; block: TranscriptBlock }
 	| { type: "reasoning"; id: string; index: number; block: TranscriptBlock }
-	/** `quiet` work only looked something up; consecutive quiet work is one line. */
+	/** `quiet` work only looked something up; consecutive quiet work is one line.
+	 *  Specialists sent out one after another are one team. */
 	| { type: "work"; id: string; index: number; quiet: boolean; units: WorkUnit[] };
 
-function toolUnit(block: TranscriptBlock): WorkUnit | null {
+function toolUnit(block: TranscriptBlock, index: number): WorkUnit | null {
 	const chunk = block.chunk;
 	if (!chunk || chunk.toolHidden || isInternalTool(chunk.toolName)) return null;
 	return {
 		id: block.id,
+		index,
 		kind: "tool",
 		block,
 		chunk,
@@ -40,7 +44,7 @@ function toolUnit(block: TranscriptBlock): WorkUnit | null {
 	};
 }
 
-function subagentUnit(block: TranscriptBlock, chunks: readonly StreamingChunk[]): WorkUnit | null {
+function subagentUnit(block: TranscriptBlock, index: number, chunks: readonly StreamingChunk[]): WorkUnit | null {
 	const chunk = chunks.find((c) => c.subagentData?.subagentId === block.subagentId);
 	const data = chunk?.subagentData;
 	if (!chunk || !data) return null;
@@ -52,6 +56,7 @@ function subagentUnit(block: TranscriptBlock, chunks: readonly StreamingChunk[])
 			: undefined);
 	return {
 		id: block.id,
+		index,
 		kind: "subagent",
 		block,
 		chunk,
@@ -70,6 +75,17 @@ function isQuiet(unit: WorkUnit, ownsLine: (chunk: StreamingChunk) => boolean): 
 	return unit.kind === "tool" && unit.chunk.toolWrites === false && !unit.chunk.approvalOutcome && !ownsLine(unit.chunk);
 }
 
+/** A call the run moved on from without ever starting it: the server turned it
+ *  down (wrong arguments, say) and the agent tried something else. Nothing was
+ *  done, so there is nothing to show, least of all as interrupted work. */
+function neverHappened(block: TranscriptBlock, latestStep: number): boolean {
+	const chunk = block.chunk;
+	return (
+		block.kind === "tool" && chunk?.status === "planned" && chunk.startedAt == null && chunk.success === undefined &&
+		!chunk.approvalOutcome && typeof block.step === "number" && block.step < latestStep
+	);
+}
+
 /**
  * The turn in transcript order: speech, reasoning, and work, with the lookups
  * between two sentences gathered into one line.
@@ -80,18 +96,35 @@ export function buildFlow(
 	ownsLine: (chunk: StreamingChunk) => boolean = () => false,
 ): FlowItem[] {
 	const items: FlowItem[] = [];
+	// Counted from the end: a turn that went on after an approval starts over.
+	const latestStepAfter: number[] = [];
+	for (let i = blocks.length - 1, latest = 0; i >= 0; i--) {
+		latestStepAfter[i] = latest;
+		const step = blocks[i]!.step;
+		if (typeof step === "number") latest = Math.max(latest, step);
+	}
+	// The line a call had to itself before it was left out. The work that takes
+	// its place takes the line over, so what is on screen is not built again.
+	let vacant: { id: string; index: number; at: number } | undefined;
 	blocks.forEach((block, index) => {
 		if (block.withdrawn) return;
 		if (block.kind === "text" || block.kind === "reasoning") {
 			items.push({ type: block.kind, id: block.id, index, block });
 			return;
 		}
-		const unit = block.kind === "tool" ? toolUnit(block) : subagentUnit(block, chunks);
+		const unit = block.kind === "tool" ? toolUnit(block, index) : subagentUnit(block, index, chunks);
 		if (!unit) return;
 		const quiet = isQuiet(unit, ownsLine);
 		const last = items[items.length - 1];
-		if (quiet && last?.type === "work" && last.quiet) last.units.push(unit);
-		else items.push({ type: "work", id: block.id, index, quiet, units: [unit] });
+		const joins = last?.type === "work" && (quiet ? last.quiet : unit.kind === "subagent" && last.units[0]!.kind === "subagent");
+		const at = items.length;
+		if (neverHappened(block, latestStepAfter[index]!)) {
+			if (!joins && vacant?.at !== at) vacant = { id: block.id, index, at };
+		} else if (joins) last.units.push(unit);
+		else {
+			const line = unit.kind === "tool" && vacant?.at === at ? vacant : { id: block.id, index };
+			items.push({ type: "work", id: line.id, index: line.index, quiet, units: [unit] });
+		}
 	});
 	return items;
 }

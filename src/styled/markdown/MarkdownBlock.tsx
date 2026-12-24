@@ -4,10 +4,11 @@ import { COMPONENTS, REMARK_PLUGINS } from "./components";
 import { parseMarkerHref } from "../../utils/inline-markers";
 import { ENTITY_HREF_SCHEME, remarkEntityReferences } from "./entity-references";
 import { rehypeAnimateWords } from "./rehype-animate-words";
+import { rehypeListParagraphs } from "./rehype-list-paragraphs";
 import { MarkdownRenderContext } from "./render-context";
 
-const ANIMATE_PLUGINS = [rehypeAnimateWords];
-const NO_PLUGINS: never[] = [];
+const REHYPE_PLUGINS = [rehypeListParagraphs];
+const ANIMATE_PLUGINS = [rehypeListParagraphs, rehypeAnimateWords];
 
 // The remark list with the entity plugin bound to the host's prefix map.
 // Cached per map identity so the array is as stable as `REMARK_PLUGINS`
@@ -56,7 +57,7 @@ export function MarkdownBlockInner({ source, animate }: MarkdownBlockProps) {
 	return (
 		<ReactMarkdown
 			remarkPlugins={remarkPluginsFor(entityPrefixes) as never[]}
-			rehypePlugins={animate ? ANIMATE_PLUGINS : NO_PLUGINS}
+			rehypePlugins={animate ? ANIMATE_PLUGINS : REHYPE_PLUGINS}
 			components={COMPONENTS}
 			urlTransform={urlTransform}
 		>

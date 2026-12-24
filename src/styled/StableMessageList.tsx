@@ -74,6 +74,7 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
       className,
       autoScroll = true,
       showScrollToBottom = true,
+      jumpMark,
       scrollAnchorId = null,
       scrollPreviousItemPeek,
       history,
@@ -643,6 +644,7 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
           <div className="chat-jump-layer">
             <ScrollToBottomButton
               label="Jump to latest"
+              mark={jumpMark}
               isAtBottom={withinJumpThreshold}
               onScrollToBottom={(event) => {
                 // The button goes away. A keyboard reader carries on from the

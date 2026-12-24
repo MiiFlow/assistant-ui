@@ -1,6 +1,8 @@
-import type { MouseEvent } from "react";
+import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { useMouseKeepsFocus } from "../hooks/use-mouse-keeps-focus";
 import { cn } from "../utils/cn";
+import { usePrefersReducedMotion } from "../hooks/use-reduced-motion";
+import { look, rest } from "./transcript/look";
 
 export interface ScrollToBottomButtonProps {
   /** Whether the viewport is at the bottom (hides button when true) */
@@ -12,6 +14,9 @@ export interface ScrollToBottomButtonProps {
   /** Visible text beside the arrow, e.g. "Jump to latest". Without it the
    *  button is a round icon labelled "Scroll to bottom" for assistive tech. */
   label?: string;
+  /** Stands in for the arrow, e.g. the agent's mark while it is still busy
+   *  below. Drawn in 20px. */
+  mark?: ReactNode;
 }
 
 /**
@@ -28,9 +33,28 @@ export function ScrollToBottomButton({
   onScrollToBottom,
   className,
   label,
+  mark,
 }: ScrollToBottomButtonProps) {
   // Pressing it hides it, and a hidden button cannot keep focus.
   const press = useMouseKeepsFocus();
+  // A face here looks at a pointer nearby, as it does in the reply.
+  const face = useRef<HTMLSpanElement>(null);
+  const reducedMotion = usePrefersReducedMotion();
+  const looks = !!mark && !isAtBottom && !reducedMotion;
+  useEffect(() => {
+    const el = face.current;
+    if (!looks || !el) return;
+    const move = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") return;
+      const box = el.getBoundingClientRect();
+      look(el, event.clientX - box.left - box.width / 2, event.clientY - box.top - box.height / 2);
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", move);
+      rest(el);
+    };
+  }, [looks]);
   return (
     <button
       type="button"
@@ -53,8 +77,9 @@ export function ScrollToBottomButton({
         className,
       )}
     >
+      {mark && <span ref={face} className="grid h-5 w-5 place-items-center" data-watched="" aria-hidden>{mark}</span>}
       {/* ArrowDown icon — inline SVG to avoid lucide-react dependency */}
-      <svg
+      {!mark && <svg
         width={label ? 14 : 16}
         height={label ? 14 : 16}
         viewBox="0 0 24 24"
@@ -66,7 +91,7 @@ export function ScrollToBottomButton({
       >
         <path d="M12 5v14" />
         <path d="m19 12-7 7-7-7" />
-      </svg>
+      </svg>}
       {label && <span className="chat-jump-label">{label}</span>}
     </button>
   );

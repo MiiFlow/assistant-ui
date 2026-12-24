@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { stripCitationMarkers } from "../../utils/citations";
 import type { AgentTranscript } from "../../types/transcript";
 import { humanizeHandle } from "../reasoning/SubagentBlock";
 import type { FlowItem } from "./flow";
 import type { ActivityLabels } from "./labels";
-import { failureSummary } from "./WorkLanes";
+import { failureSummary } from "./lane";
+import { plainText, sentences } from "./plain-text";
+
 
 /** Something worth hearing, by the sentence. More may be added; what was already
  *  said is not repeated. */
@@ -13,26 +14,6 @@ export interface Piece {
 	 *  on after an approval and again when it is saved. */
 	key: string;
 	said: string[];
-}
-
-/** Markdown as it is read aloud: no link targets, markers or code blocks. */
-export function plainText(markdown: string): string {
-	return stripCitationMarkers(markdown)
-		.replace(/```[\s\S]*?(?:```|$)/g, "\n")
-		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-		.replace(/\[(?:VIZ|MEDIA|ARTIFACT|SA):[^\]]*\]|[*`#|>]/g, "");
-}
-
-/** The sentences of plain text. One still being written is left out unless `over`. */
-export function sentences(text: string, over: boolean): string[] {
-	const found: string[] = [];
-	let from = 0;
-	for (const match of text.matchAll(/[.!?…](?=\s)|[。！？]|\n/g)) {
-		found.push(text.slice(from, match.index + 1).trim());
-		from = match.index + 1;
-	}
-	if (over) found.push(text.slice(from).trim());
-	return found.filter(Boolean);
 }
 
 /** A step's own words may already end one. */
@@ -52,19 +33,19 @@ export function pieces(
 			return [{ key: `${item.index}`, said: sentences(plainText(text), over) }];
 		}
 		if (item.type !== "work") return [];
-		return item.units.flatMap((unit, n) => {
+		return item.units.flatMap((unit) => {
 			if (!unit.finished) return [];
 			if (unit.kind === "subagent") {
 				const { subagentType, status: ended, result } = unit.data;
 				const outcome = ended === "failed" ? failureSummary(result) || labels.stepFailed : labels.done;
-				return [{ key: `${item.index}.${n}`, said: [sentence(`${humanizeHandle(subagentType)}: ${outcome}`)] }];
+				return [{ key: `${unit.index}`, said: [sentence(`${humanizeHandle(subagentType)}: ${outcome}`)] }];
 			}
 			const { toolDescription, toolDone, success, content } = unit.chunk;
 			const text =
 				success === false
 					? [toolDescription, failureSummary(content) || labels.stepFailed].filter(Boolean).join(": ")
 					: toolDone;
-			return text ? [{ key: `${item.index}.${n}`, said: [sentence(text)] }] : [];
+			return text ? [{ key: `${unit.index}`, said: [sentence(text)] }] : [];
 		});
 	});
 	const state =

@@ -355,6 +355,7 @@ The list publishes two pixel custom properties on the transcript content element
 | `children` | `ReactNode` | — | **Required.** Message elements |
 | `autoScroll` | `boolean` | `true` | Follow streamed output while at the live edge. Ignored while a turn is anchored, unless the reader presses the scroll-to-bottom button or (with `scrollAnchorId`) catches up with a reply that has outgrown the screen |
 | `showScrollToBottom` | `boolean` | `true` | Render the floating scroll-to-bottom button |
+| `jumpMark` | `ReactNode` | — | Shown on that button in place of its arrow, in 20px: the agent's mark while it works out of sight. With `scrollAnchorId` only |
 | `className` | `string` | — | Classes applied to the inner transcript content container |
 | `scrollPreviousItemPeek` | `number` | `64`; with `scrollAnchorId`, the transcript's top padding | Pixels of the previous turn left visible above an anchored one |
 | `defaultScrollPosition` | `"end" \| "last-anchor"` | `"last-anchor"` | Where the transcript opens; `last-anchor` equals `end` when no child is an anchor. Must not change between renders |
@@ -372,7 +373,10 @@ Individual message with markdown rendering, reasoning panel, citations, visualiz
 | `renderMarkdown` | `boolean` | `true` | Render content as markdown |
 | `reasoning` | `StreamingChunk[]` | — | Reasoning/thinking chunks; rendered live as steps, then as a "Thought for …" line. Pass `msg.reasoning` — there is no message-level fallback |
 | `waitingLabel` | `string` | `message.statusText` | Line beside the waiting indicator before the first token |
-| `waitingMark` | `ReactNode` | — | Brand mark for the waiting line; the host owns its logo |
+| `activityMark` | `ActivityMarkRenderer` | a plain face | The agent's mark, drawn per state and activity. It replaces words such as "Thinking"; build one from `ActivityFace` |
+| `specialistMark` | `SpecialistMarkRenderer` | plain faces | Faces for the specialists a reply sends out |
+| `activityLabels` | `Partial<ActivityLabels>` | English | Overrides for any string in a turn's work |
+| `waitingMark` | `ReactNode` | — | A static mark, used when `activityMark` is absent |
 | `reasoningExpanded` | `boolean` | — | Controlled expansion of the reasoning panel |
 | `onReasoningExpandedChange` | `(expanded: boolean) => void` | — | Reasoning panel expansion callback |
 | `executionPlan` | `unknown` | — | Execution plan for completed agent messages |

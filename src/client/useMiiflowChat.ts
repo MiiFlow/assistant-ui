@@ -513,6 +513,9 @@ export async function parseSSEStream(
             continue;
           }
           if (parsed.type === "assistant_chunk") {
+            // How full the model's context is: an empty chunk, which must not
+            // make a message either.
+            if (parsed.is_context_update) continue;
             // Setup status frame: carries no content — surface the text and
             // skip all accumulation (an empty chunk must not create or touch
             // the streaming message).

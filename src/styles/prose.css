@@ -473,7 +473,7 @@
    code. It only exists while `data-streaming` is set, so completion removes
    it with the attribute — no JS teardown, no leftover node. */
 .chat-prose[data-streaming="true"] > :where(p, h1, h2, h3, h4, h5, h6):last-child::after,
-.chat-prose[data-streaming="true"] > :where(ul, ol):last-child > li:last-child::after {
+.chat-prose[data-streaming="true"] > :where(ul, ol):last-child > li:last-child > p:last-child::after {
 	content: "";
 	display: inline-block;
 	width: 2px;
@@ -497,7 +497,7 @@
 
 @media (prefers-reduced-motion: reduce) {
 	.chat-prose[data-streaming="true"] > :where(p, h1, h2, h3, h4, h5, h6):last-child::after,
-	.chat-prose[data-streaming="true"] > :where(ul, ol):last-child > li:last-child::after {
+	.chat-prose[data-streaming="true"] > :where(ul, ol):last-child > li:last-child > p:last-child::after {
 		animation: none;
 		opacity: 0.8;
 	}

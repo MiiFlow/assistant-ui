@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { HOLD_POSITION } from "./scroll-rules";
 import { stripCitationMarkers } from "../utils/citations";
 import { injectBeamerKeyframes } from "../utils/beamer";
@@ -11,24 +12,25 @@ import { formatElapsed } from "./reasoning/atoms";
 import { pieces, useSpoken } from "./transcript/announce";
 import { buildFlow, type FlowItem } from "./transcript/flow";
 import { FoldedWork } from "./transcript/FoldedWork";
-import { DEFAULT_ACTIVITY_LABELS, type ActivityLabels, type ActivityMarkRenderer } from "./transcript/labels";
+import { ActivityFace } from "./transcript/ActivityFace";
+import { DEFAULT_ACTIVITY_LABELS, type ActivityLabels, type ActivityMarkRenderer, type SpecialistMarkRenderer } from "./transcript/labels";
+import { LONG_STEP_SECONDS, laneStatus } from "./transcript/lane";
 import { LiveEdge, type EdgeState } from "./transcript/LiveEdge";
 import { Phrase } from "./transcript/Phrase";
-import { RunMark } from "./transcript/RunMark";
-import { LONG_STEP_SECONDS, WorkLanes, laneStatus } from "./transcript/WorkLanes";
+import { WorkLanes } from "./transcript/WorkLanes";
 import { useToolActivity, isToolActivityActive } from "./transcript/ToolActivity";
 
 /** Text that has not grown for this long is finished speech, not typing. */
 const TEXT_QUIET_MS = 1200;
-/** When "Thinking" becomes "Thinking it through". */
-const LONG_THINK_SECONDS = 8;
 /** An earlier turn folds its notes only when it has more than this many. */
 const NOTES_KEPT_OPEN = 4;
 
 /** Set inside a turn: a transcript shown in one of its steps has no mark of its own. */
 const InsideTurn = createContext(false);
 
-const packageMark: ActivityMarkRenderer = (state, { live }) => <RunMark state={state} live={live} />;
+const packageMark: ActivityMarkRenderer = (state, { live, doing }) => (
+	<ActivityFace className="mf-tx-mark" mood={state === "running" ? (doing ?? "thinking") : state} live={live} />
+);
 
 export function formatRunDuration(seconds: number | undefined): string | null {
 	if (seconds == null || seconds <= 0) return null;
@@ -42,13 +44,22 @@ function Speech({ text, live, open, render }: { text: string; live: boolean; ope
 	return <>{render(stripCitationMarkers(shown), open)}</>;
 }
 
+/** One item's place in the flow. It enters once, if it was added in front of
+ *  the reader: a loaded turn that goes on later must not enter again. */
+function Entry({ enter, className, ...rest }: ComponentProps<"div"> & { enter: boolean }) {
+	const [enters] = useState(enter);
+	return <div className={enters ? `${className} mf-tx-enter` : className} {...rest} />;
+}
+
 /**
  * One turn, in the order it happened: speech, work and the answer.
  *
  * Nothing on screen moves when something new happens or when the run ends: the
  * answer stays where it was written, and new things are only added below it.
- * Work between two sentences is one line that opens. One mark follows the live
- * edge (`LiveEdge`); it is the only thing that loops.
+ * Work between two sentences is one line that opens, and specialists sent out
+ * together are one team. One mark (`LiveEdge`) stays under the newest thing and
+ * shows what the agent is doing; steps and specialists show how they stand
+ * themselves. Only what is under way moves.
  */
 export function TranscriptFlow({
 	transcript,
@@ -59,6 +70,9 @@ export function TranscriptFlow({
 	streamStartedAt,
 	activityMark,
 	activityLabels,
+	specialistMark,
+	statusLine,
+	tailHost,
 	waitingMark,
 	latest,
 	waitsForHost = false,
@@ -72,6 +86,13 @@ export function TranscriptFlow({
 	renderText: (text: string, streaming?: boolean) => ReactNode;
 	/** Host mark for the live edge; the package's unbranded mark otherwise. */
 	activityMark?: ActivityMarkRenderer;
+	/** Host faces for specialists; the package draws plain ones otherwise. */
+	specialistMark?: SpecialistMarkRenderer;
+	/** What the host has to say while the reply is under way, such as "Stopping…". */
+	statusLine?: string;
+	/** Where the last line goes when files or sources follow the text: an
+	 *  element under them, or `null` until it is there. Omitted: after the text. */
+	tailHost?: HTMLElement | null;
 	/** Overrides for any string. */
 	activityLabels?: Partial<ActivityLabels>;
 	/** A host's static waiting mark; stands in for `activityMark` when that is absent. */
@@ -134,8 +155,6 @@ export function TranscriptFlow({
 	}, [running, backgroundActive]);
 	const quiet = still?.signature === signature;
 	const waited = quiet ? Math.max(0, (now - still.since) / 1000) : 0;
-	const thought = waited >= LONG_THINK_SECONDS ? labels.thinkingLong : labels.thinking;
-	const thinking = waited >= LONG_STEP_SECONDS ? `${thought} · ${formatElapsed(waited)}` : thought;
 
 	// The live edge: the one place where something is happening.
 	const isRunning = (item: FlowItem) =>
@@ -144,18 +163,16 @@ export function TranscriptFlow({
 	const current = latest ?? true;
 	const underWay = running || backgroundActive ? flow.find(isRunning) : undefined;
 	const writing = running && !reconnecting && !underWay && last?.type === "text" && !quiet;
-	const holding = running && !underWay && last?.type === "work" && last.quiet ? last : undefined;
-	const marked = running && reconnecting ? undefined : (underWay ?? holding);
+	const doing = writing ? "writing" : underWay ? "working" : "thinking";
 	let edge: EdgeState = "none";
+	// Words beside the mark, only when they say something it cannot. `null`: no line.
 	let tail: string | null = null;
 	if (running && reconnecting) [edge, tail] = ["off", labels.reconnecting];
-	else if (writing) edge = "write";
-	else if (marked) edge = "run";
-	else if (running) [edge, tail] = ["run", thinking];
+	else if (running) [edge, tail] = ["run", statusLine || (!underWay && waited >= LONG_STEP_SECONDS ? formatElapsed(waited) : "")];
 	else if (needsAttention && current) [edge, tail] = ["wait", labels.needsAttention];
 	else if (backgroundActive) [edge, tail] = ["run", labels.background];
 	else if (status === "waiting" && current) [edge, tail] = [waitsForHost ? "run" : "wait", labels.waiting];
-	else if (status === "failed") [edge, tail] = ["none", labels.failed];
+	else if (status === "failed") [edge, tail] = [current ? "fail" : "none", labels.failed];
 	else if (status === "stopped" && current) [edge, tail] = ["off", labels.stopped];
 	else if (status === "completed" && latest) edge = "rest";
 
@@ -177,6 +194,10 @@ export function TranscriptFlow({
 	const canFold =
 		earlier && status === "completed" && flow.some(isAnswer) && notes.length > NOTES_KEPT_OPEN &&
 		!backgroundActive && !needsAttention;
+	// What entered has entered for good: also when the message sent after this
+	// turn is taken back, and it is the last one again.
+	const [settled, setSettled] = useState(latest === false);
+	if (latest === false && !settled) setSettled(true);
 	const [folded, setFolded] = useState(canFold);
 	const [opened, setOpened] = useState(false);
 	const foldPending = canFold && !folded && !opened;
@@ -219,22 +240,24 @@ export function TranscriptFlow({
 
 	const spoken = useSpoken(pieces(flow, status, labels, reconnecting), watched && !nested);
 
-	const line = { run: status, now, labels, animate };
+	const line = { run: status, now, labels, animate, specialistMark };
 	const renderItem = (item: FlowItem) => {
 		const live = writing && item === last;
 		return (
-			<div
+			<Entry
 				key={item.id}
+				enter={animate && item.type === "work" && !atMount.has(item.id)}
 				id={`${regionId}-${item.index}`}
 				data-transcript-block={item.id}
-				className={`mf-tx-item mf-tx-k-${item.type}${animate && item.type === "work" && !atMount.has(item.id) ? " mf-tx-enter" : ""}`}
+				className={`mf-tx-item mf-tx-k-${item.type}`}
 				data-live-text={live ? "" : undefined}
 				hidden={hidden && folds(item)}
 			>
 				{item.type === "text" ? (
 					<>
 						<Speech text={item.block.text || ""} live={live} open={running && item === last} render={renderText} />
-						{item.block.interrupted && <p className="mf-tx-note">{labels.responseInterrupted}</p>}
+						{/* The last line of a stopped reply says so already. */}
+						{item.block.interrupted && !(status === "stopped" && current) && <p className="mf-tx-note">{labels.responseInterrupted}</p>}
 					</>
 				) : item.type === "reasoning" ? (
 					<details className="mf-tx-reasoning">
@@ -244,17 +267,25 @@ export function TranscriptFlow({
 						</div>
 					</details>
 				) : (
-					<WorkLanes
-						{...line}
-						quiet={item.quiet}
-						units={item.units}
-						marked={!nested && item === marked}
-						note={item === holding && quiet ? thinking : undefined}
-					/>
+					<WorkLanes {...line} quiet={item.quiet} units={item.units} />
 				)}
-			</div>
+			</Entry>
 		);
 	};
+
+	const tailLine = tail !== null && (tail || !nested) && tailHost !== null && (
+		<div
+			className="mf-tx-tail"
+			data-run-line={edge}
+			data-running={running ? "" : undefined}
+			data-failed={status === "failed" ? "" : undefined}
+		>
+			<span className="mf-tx-tail-slot" data-live-edge={nested ? undefined : edge} aria-hidden>
+				{(edge === "none" || nested) && <span className="mf-tx-dot" data-failed={status === "failed" ? "" : undefined} />}
+			</span>
+			<Phrase text={tail} animate={animate} />
+		</div>
+	);
 
 	const duration = formatRunDuration(executionTime);
 	return (
@@ -265,9 +296,10 @@ export function TranscriptFlow({
 			data-agent-transcript="1"
 			data-run-status={status}
 			data-watched={animate ? "" : undefined}
+			data-settled={settled ? "" : undefined}
 			onClickCapture={(event) => {
 				// A step the reader opened stays where it is.
-				const step = (event.target as HTMLElement).closest("button.mf-tx-lane-row, .mf-tx-reasoning > summary");
+				const step = (event.target as HTMLElement).closest("[data-step-toggle], [data-work-toggle], .mf-tx-reasoning > summary");
 				if (step) stopFollowing();
 				if (step && !folded && !step.hasAttribute("data-work-toggle")) setOpened(true);
 			}}
@@ -293,26 +325,18 @@ export function TranscriptFlow({
 			{/* Read out by the status below, a sentence at a time, not by the token. */}
 			<div className="mf-tx-flow" aria-live={watched ? "off" : undefined}>
 				{flow.map(renderItem)}
-				{tail && (
-					<div className="mf-tx-lane-row mf-tx-tail" data-run-line={edge} data-failed={edge === "none" ? "" : undefined} data-live={edge === "run" && !nested ? "" : undefined}>
-						<span className="mf-tx-slot" data-live-edge={nested ? undefined : edge} aria-hidden>
-							{(edge === "none" || nested) && <span className="mf-tx-dot" data-failed={edge === "none" ? "" : undefined} />}
-						</span>
-						<span className="mf-tx-lane-text">
-							<span className="mf-tx-lane-title">
-								<Phrase text={tail} animate={animate} />
-							</span>
-						</span>
-					</div>
-				)}
+				{!tailHost && tailLine}
 			</div>
 			{watched && !nested && (
 				<span className="sr-only" role="status" aria-atomic="true">
 					{spoken}
 				</span>
 			)}
+			{tailHost && createPortal(tailLine, tailHost)}
 			{!nested && <LiveEdge
 				state={edge}
+				doing={doing}
+				alone={flow.length === 0}
 				mark={activityMark ?? (waitingMark ? () => waitingMark : packageMark)}
 				watched={watched}
 				fresh={fresh}

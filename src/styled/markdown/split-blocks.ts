@@ -4,7 +4,7 @@ import { lexer, type Token, type Tokens } from "marked";
 export type MarkdownBlock =
 	| { kind: "block"; raw: string }
 	| {
-			/** A tight list, rendered as one `<ul>`/`<ol>` whose items are
+			/** A list, rendered as one `<ul>`/`<ol>` whose items are
 			 *  separately memoised units — a list is the commonest shape of an
 			 *  answer, and as a single block every new item re-parsed all of them. */
 			kind: "list";
@@ -19,13 +19,15 @@ export type MarkdownBlock =
  * Split a markdown document into its top-level blocks.
  *
  * Each block is the raw source of one top-level `marked` token, so a table,
- * fenced code block or blockquote is one block. A TIGHT list is split one
+ * fenced code block or blockquote is one block. A list is split one
  * level further, into its items: each item is parsed on its own (as a
  * one-item list whose outer element the renderer unwraps) inside a list
  * element the renderer builds, so while an answer streams a list only the
- * item still receiving text re-parses. A loose list (blank lines between
- * items) stays one block, because an item parsed alone cannot know the list
- * is loose and would drop the `<p>` wrapping the others have.
+ * item still receiving text re-parses. That holds for a list of one, and for a
+ * loose list (blank lines between items): what a list is must not change as it
+ * grows, or it would be built anew in front of the reader. An item parsed
+ * alone cannot know its list is loose, so `rehypeListParagraphs` gives every
+ * item the `<p>` that only a loose one would have.
  *
  * `marked` is only the splitter. The blocks themselves are still rendered by
  * react-markdown, so the markdown dialect a reader sees is unchanged.
@@ -49,7 +51,7 @@ export function splitBlocks(markdown: string): MarkdownBlock[] {
 		if (token.type === "list") {
 			const list = token as Tokens.List;
 			const items = list.items.map((item) => item.raw).filter((raw) => raw.length > 0);
-			if (!list.loose && items.length > 1) {
+			if (items.length > 0) {
 				blocks.push({
 					kind: "list",
 					raw: token.raw,

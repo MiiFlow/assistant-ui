@@ -3,21 +3,35 @@ import type { ReactNode } from "react";
 /** The run's state as its mark shows it. */
 export type ActivityState = "running" | "waiting" | "done" | "failed" | "stopped";
 
+/** What a running reply is busy with. */
+export type ActivityDoing = "thinking" | "working" | "writing";
+
 /**
- * A host's mark for a run, drawn per state.
+ * A host's mark for a run, drawn per state. It is the only thing that says the
+ * agent is thinking, so it should look like it.
  *
  * `live` is true when this message was on screen while it ran, so a mark can
  * play its completion once. It is false for a message loaded already finished,
- * which must not perform.
+ * which must not perform. `doing` is set while the run goes on.
+ *
+ * The mark inherits `--mf-look-x` and `--mf-look-y` (-1 to 1), the direction of
+ * a pointer nearby; 0 when there is none.
  */
-export type ActivityMarkRenderer = (state: ActivityState, meta: { live: boolean }) => ReactNode;
+export type ActivityMarkRenderer = (state: ActivityState, meta: { live: boolean; doing?: ActivityDoing }) => ReactNode;
+
+export type SpecialistState = "queued" | "running" | "waiting" | "done" | "failed" | "stopped";
+
+/** A host's face for a specialist, by its handle. `index` is its place in the
+ *  team, so that faces side by side need not move in step. */
+export type SpecialistMarkRenderer = (
+	handle: string,
+	meta: { state: SpecialistState; live: boolean; index: number },
+) => ReactNode;
 
 /** Every string a turn's work renders. Override any subset. */
 export interface ActivityLabels {
-	/** Before the first output and between steps. */
+	/** Read out before the first output. To the eye, the mark says it. */
 	thinking: string;
-	/** The same, once the wait is long. */
-	thinkingLong: string;
 	/** The connection dropped and the reply is being fetched again. */
 	reconnecting: string;
 	working: string;
@@ -57,7 +71,6 @@ const plural = (count: number, one: string, many = `${one}s`) => `${count} ${cou
 
 export const DEFAULT_ACTIVITY_LABELS: ActivityLabels = {
 	thinking: "Thinking",
-	thinkingLong: "Thinking it through",
 	reconnecting: "Reconnecting",
 	working: "Working",
 	waiting: "Waiting for you",

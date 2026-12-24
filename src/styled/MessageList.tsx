@@ -35,6 +35,9 @@ export interface MessageListProps {
 	autoScroll?: boolean;
 	/** Whether to show the scroll-to-bottom button */
 	showScrollToBottom?: boolean;
+	/** Shown on that button in place of its arrow, in 20px: the agent's mark
+	 *  while it works out of sight. With `scrollAnchorId` only. */
+	jumpMark?: ReactNode;
 	/** Additional CSS classes applied to the transcript container (e.g. horizontal padding) */
 	className?: string;
 	/** Pixels of the previous turn left visible above an anchored one. Defaults

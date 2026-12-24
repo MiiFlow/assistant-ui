@@ -135,6 +135,9 @@ export { DEFAULT_ACTIVITY_LABELS } from "./styled/transcript/labels";
 export type {
   ActivityLabels,
   ActivityMarkRenderer,
+  ActivityDoing,
+  SpecialistMarkRenderer,
+  SpecialistState,
   ActivityState,
 } from "./styled/transcript/labels";
 

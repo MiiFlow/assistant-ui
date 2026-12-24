@@ -233,3 +233,4 @@ export { submitVisualizationAction } from "../interactions/submit-action";
 export type { VisualizationActionHandler } from "../types/streaming";
 
 export { TranscriptFlow } from "./TranscriptFlow";
+export { ActivityFace, type FaceMood } from "./transcript/ActivityFace";

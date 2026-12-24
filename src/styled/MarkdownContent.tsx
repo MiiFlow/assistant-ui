@@ -66,7 +66,7 @@ function liveUnitKey(blocks: MarkdownUnit[]): string | null {
  * is when a new line reclassifies it (a paragraph becoming a table or a
  * setext heading), and that block should re-render.
  *
- * A tight list is one `<ul>`/`<ol>` built here around per-item blocks (see
+ * A list is one `<ul>`/`<ol>` built here around per-item blocks (see
  * `splitBlocks`), so a growing list re-parses only its last item.
  *
  * The word fade stays on a block once it has streamed. Its spans are inert

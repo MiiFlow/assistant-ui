@@ -4,7 +4,7 @@ import { MediaGenerationCard } from "./MediaGenerationCard";
 import { readBackgroundWait, isBackgroundWaitOpen } from "../utils/background-wait";
 import { readTranscript } from "../types/transcript";
 import { TranscriptFlow, formatRunDuration } from "./TranscriptFlow";
-import { DEFAULT_ACTIVITY_LABELS, type ActivityLabels, type ActivityMarkRenderer } from "./transcript/labels";
+import { DEFAULT_ACTIVITY_LABELS, type ActivityLabels, type ActivityMarkRenderer, type SpecialistMarkRenderer } from "./transcript/labels";
 import {
 	forwardRef,
 	memo,
@@ -276,6 +276,8 @@ export interface MessageProps {
 	 * unbranded mark in the activity colour when this is absent.
 	 */
 	activityMark?: ActivityMarkRenderer;
+	/** Faces for the specialists a reply sends out; plain ones otherwise. */
+	specialistMark?: SpecialistMarkRenderer;
 	/** Overrides for any string in a turn's work. */
 	activityLabels?: Partial<ActivityLabels>;
 	/** Whether this is the conversation's last message. The mark rests under the
@@ -378,6 +380,7 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 			waitingLabel,
 			waitingMark,
 			activityMark,
+			specialistMark,
 			activityLabels,
 			isLatest,
 			suggestedActions,
@@ -498,7 +501,7 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 		const thinking = waitingLabel ?? message.statusText;
 		const labels = useMemo(() => ({
 			...(waitsForHost && { waiting: "Waiting for background task" }),
-			...(thinking && { thinking, thinkingLong: thinking }),
+			...(thinking && { thinking }),
 			...activityLabels,
 		}), [waitsForHost, thinking, activityLabels]);
 
@@ -652,6 +655,10 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 			}
 			return artifacts.filter((artifact) => !placed.has(artifact.id));
 		}, [artifacts, artifactMap, referenceText]);
+		// Whether anything stands between the text and the footer.
+		const followed = generations.length > 0 || !!medias?.length || unplacedArtifacts.length > 0 || !!citations?.length;
+		const [tailHost, setTailHost] = useState<HTMLElement | null>(null);
+		const hasFooter = !!(showTimestamp && message.createdAt);
 
         const referencedInlineIds = useMemo(() => renderMarkdown ? inlineMediaIds(referenceText) : new Set<string>(), [referenceText, renderMarkdown]);
         const referencedTableIds = useMemo(() => tableMediaIds(visualizations, medias), [visualizations, medias]);
@@ -870,8 +877,11 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 									style={{
 										backgroundColor: isViewer ? "var(--chat-user-message-bg)" : "transparent",
 										color: isViewer ? "var(--chat-user-message-text, #ffffff)" : "var(--chat-text)",
-									}}>
-									<MessageContentPrimitive>{transcript ? <TranscriptFlow transcript={transcript} chunks={reasoningChunks} isStreaming={isStreaming} executionTime={executionTime} streamStartedAt={streamStartedAt} renderText={renderContent} activityMark={activityMark} activityLabels={labels} latest={isLatest} waitsForHost={waitsForHost} reconnecting={message.metadata?.connection_lost === true} waitingMark={waitingMark} /> : renderContent()}</MessageContentPrimitive>
+										// The live mark stands where the footer will be, so it stays put
+										// when the reply ends.
+										...(isStreaming && hasFooter ? { "--mf-tx-foot-lap": `${FOOTER_PX}px` } : undefined),
+									} as React.CSSProperties}>
+									<MessageContentPrimitive>{transcript ? <TranscriptFlow transcript={transcript} chunks={reasoningChunks} isStreaming={isStreaming} executionTime={executionTime} streamStartedAt={streamStartedAt} renderText={renderContent} activityMark={activityMark} specialistMark={specialistMark} statusLine={thinking} tailHost={followed ? tailHost : undefined} activityLabels={labels} latest={isLatest} waitsForHost={waitsForHost} reconnecting={message.metadata?.connection_lost === true} waitingMark={waitingMark} /> : renderContent()}</MessageContentPrimitive>
 									{generations.map(generation => <MediaGenerationCard key={generation.id} generation={generation} />)}
                                     {renderMediaStatuses()}
 									{!isStreaming && filteredMedias.length > 0 && (referencedInlineIds.size > 0 || referencedTableIds.size > 0) ? (
@@ -928,6 +938,8 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 											<CitationSources sources={citations} />
 										</div>
 									)}
+									{/* The transcript's last line, under everything the reply shows. */}
+									{transcript && followed && <div ref={setTailHost} className="mf-tx-below" />}
 								</div>
 								) : null}
 
@@ -949,8 +961,9 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 								    landing, not a pop-in. A viewer message is never streaming. */}
 								{!isEditing && (!isStreaming || isAssistant) && (showTimestamp && message.createdAt || message.textContent) && (
 									<div
-										className={cn("flex items-center gap-2 mt-1", isViewer ? "flex-row-reverse" : showAvatar && "pl-4")}
+										className={cn("flex items-center gap-2", isAssistant ? "mt-2" : "mt-1", isViewer ? "flex-row-reverse" : showAvatar && "pl-4")}
 										style={{
+											minHeight: isAssistant ? FOOTER_PX : undefined,
 											opacity: isWorking ? 0 : 1,
 											visibility: isWorking ? "hidden" : "visible",
 											transition: reducedMotion
@@ -1081,6 +1094,9 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 );
 
 MessageImpl.displayName = "Message";
+
+/** The row under an assistant message: its time and actions. */
+const FOOTER_PX = 28;
 
 export const Message = memo(MessageImpl);
 
