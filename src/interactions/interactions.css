@@ -99,7 +99,7 @@
   font-weight: 600;
   margin: 0;
 }
-.interaction-panel-header button,
+.interaction-panel-header :is(button, a),
 .interaction-icon {
   background: transparent;
   border: 1px solid var(--chat-border, #dbd9d3);
@@ -110,7 +110,7 @@
   place-items: center;
   cursor: pointer;
 }
-.interaction-panel-header button {
+.interaction-panel-header :is(button, a) {
   flex: none;
   min-width: 28px;
   min-height: 28px;
@@ -120,7 +120,7 @@
   border-color: transparent;
   color: inherit;
 }
-.interaction-panel-header button:hover {
+.interaction-panel-header :is(button, a):hover {
   background: color-mix(in srgb, var(--chat-text, #242320) 6%, transparent);
 }
 .interaction-panel-content {
@@ -373,7 +373,7 @@
   border-color: var(--chat-focus, #b94317);
 }
 [data-interaction] :is(button, a, input):focus-visible,
-.interaction-panel-header button:focus-visible {
+.interaction-panel-header :is(button, a):focus-visible {
   outline: 2px solid var(--chat-focus, #b94317);
   outline-offset: 3px;
 }
@@ -704,7 +704,7 @@
     min-height: 44px;
     min-width: 44px;
   }
-  .interaction-panel-header button {
+  .interaction-panel-header :is(button, a) {
     min-height: 44px;
     min-width: 44px;
   }

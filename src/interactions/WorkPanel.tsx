@@ -14,7 +14,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { ExternalLink, Maximize2, X } from "lucide-react";
 import { useThreadLayout } from "../layout/ThreadLayoutProvider";
 import { assignRef } from "../utils/assign-ref";
 import { THREAD_LAYOUT } from "../layout/layout-tiers";
@@ -354,6 +354,8 @@ export function WorkPanel({
   onContentScroll,
   label = "Result",
   icon,
+  fullViewLink,
+  fullBleed = false,
   keepMounted = false,
 }: {
   id: string;
@@ -369,6 +371,10 @@ export function WorkPanel({
   label?: string;
   /** Resource identity shared by side, inline and full-screen toolbars. */
   icon?: ReactNode;
+  /** Open a standalone view instead of the narrow sheet. Null hides the action. */
+  fullViewLink?: { href: string; label: string } | null;
+  /** Let viewers with their own toolbar and gutters fill the content area. */
+  fullBleed?: boolean;
   /** Retain an editor's local draft after its first open, scoped to this work item. */
   keepMounted?: boolean;
 }) {
@@ -409,8 +415,18 @@ export function WorkPanel({
   // The layout owns the collapsed flag, so the expanded state is derived in
   // the same commit that opens/expands the panel — no post-paint flash.
   const expanded = !panel?.activeCollapsed;
-  // Full screen is entered only from a visible panel; closing leaves it.
-  if (!visible && fullOpen) setFullOpen(false);
+  // A full-screen list can switch to a document with its own standalone view.
+  if (fullOpen && (!visible || fullViewLink !== undefined)) setFullOpen(false);
+  // The sheet unmounts its opener. Restore focus once the inline frame
+  // is back and no longer inert, unless the content has taken focus.
+  const openFullButton = useRef<HTMLButtonElement>(null);
+  const wasFull = useRef(false);
+  useEffect(() => {
+    if (wasFull.current && !fullOpen && document.activeElement === document.body) {
+      openFullButton.current?.focus();
+    }
+    wasFull.current = fullOpen;
+  }, [fullOpen]);
   const wasVisible = useRef(false);
   useEffect(() => {
     if (wasVisible.current && !visible) onClose?.();
@@ -462,6 +478,36 @@ export function WorkPanel({
   );
   if (!panel) return null;
   const narrow = tier === "narrow";
+  const contentSlot = (
+    <div
+      className="interaction-panel-content"
+      style={fullBleed ? { padding: 0 } : undefined}
+      ref={hostContent}
+      onScroll={onContentScroll}
+    />
+  );
+  const fullViewAction = fullViewLink ? (
+    <a
+      className="interaction-icon"
+      href={fullViewLink.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={fullViewLink.label}
+      title={fullViewLink.label}
+    >
+      <ExternalLink size={18} />
+    </a>
+  ) : narrow && fullViewLink === undefined ? (
+    <button
+      type="button"
+      className="interaction-icon"
+      ref={openFullButton}
+      onClick={() => setFullOpen(true)}
+      aria-label="Open full"
+    >
+      <Maximize2 size={18} />
+    </button>
+  ) : null;
   // The content portal is a sibling of the frames, so frame onKeyDown handlers
   // only see content events when the frame's own portal container re-targets
   // them (wide/modal). This wrapper is a React ancestor of the content — and of
@@ -530,6 +576,7 @@ export function WorkPanel({
               }}
             >
               <WorkPanelHeader title={title} label={label} icon={icon}>
+                {fullViewAction}
                 <button
                   data-panel-close
                   type="button"
@@ -539,11 +586,7 @@ export function WorkPanel({
                   <X size={18} />
                 </button>
               </WorkPanelHeader>
-              <div
-                className="interaction-panel-content"
-                ref={hostContent}
-                onScroll={onContentScroll}
-              />
+              {contentSlot}
               <div
                 className="interaction-panel-footer"
                 ref={setFooterContainer}
@@ -564,10 +607,9 @@ export function WorkPanel({
           expanded={expanded}
           onExpand={() => panel?.setActiveCollapsed(false)}
           onCollapse={() => panel?.setActiveCollapsed(true)}
-          onOpenFull={() => setFullOpen(true)}
+          fullViewAction={fullViewAction}
           onClose={close}
-          contentSlotRef={hostContent}
-          onContentScroll={onContentScroll}
+          contentSlot={contentSlot}
           footerRef={setFooterContainer}
           footer={footer}
         />
@@ -580,8 +622,7 @@ export function WorkPanel({
           icon={icon}
           onClose={close}
           onExitFull={() => setFullOpen(false)}
-          contentSlotRef={hostContent}
-          onContentScroll={onContentScroll}
+          contentSlot={contentSlot}
           footerRef={setFooterContainer}
           footer={footer}
           inertRoot={layoutRoot}

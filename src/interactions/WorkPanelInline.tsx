@@ -4,13 +4,11 @@ import {
   useRef,
   type ReactNode,
   type Ref,
-  type UIEventHandler,
 } from "react";
 import { createPortal } from "react-dom";
 import {
   ChevronDown,
   ChevronUp,
-  Maximize2,
   Minimize2,
   FileText,
   X,
@@ -27,11 +25,10 @@ export interface InlineWorkPanelFrameProps {
   expanded: boolean;
   onExpand(): void;
   onCollapse(): void;
-  onOpenFull(): void;
+  fullViewAction: ReactNode;
   onClose(): void;
   /** Slot that physically hosts the panel's stable content element. */
-  contentSlotRef: Ref<HTMLDivElement>;
-  onContentScroll?: UIEventHandler<HTMLDivElement>;
+  contentSlot: ReactNode;
   footerRef: Ref<HTMLDivElement>;
   footer?: ReactNode;
 }
@@ -49,10 +46,9 @@ export const InlineWorkPanelFrame = forwardRef<
     expanded,
     onExpand,
     onCollapse,
-    onOpenFull,
+    fullViewAction,
     onClose,
-    contentSlotRef,
-    onContentScroll,
+    contentSlot,
     footerRef,
     footer,
   },
@@ -109,14 +105,7 @@ export const InlineWorkPanelFrame = forwardRef<
         >
           <ChevronUp size={18} />
         </button>
-        <button
-          type="button"
-          className="interaction-icon"
-          onClick={onOpenFull}
-          aria-label="Open full"
-        >
-          <Maximize2 size={18} />
-        </button>
+        {fullViewAction}
         <button
           type="button"
           className="interaction-icon"
@@ -127,11 +116,7 @@ export const InlineWorkPanelFrame = forwardRef<
           <X size={18} />
         </button>
       </WorkPanelHeader>
-      <div
-        className="interaction-panel-content"
-        ref={contentSlotRef}
-        onScroll={onContentScroll}
-      />
+      {contentSlot}
       <div className="interaction-panel-footer" ref={footerRef}>
         {footer}
       </div>
@@ -147,8 +132,7 @@ export interface WorkPanelModalProps {
   onClose(): void;
   /** Leave full screen, back to the expanded inline frame (Escape/backdrop). */
   onExitFull(): void;
-  contentSlotRef: Ref<HTMLDivElement>;
-  onContentScroll?: UIEventHandler<HTMLDivElement>;
+  contentSlot: ReactNode;
   footerRef: Ref<HTMLDivElement>;
   footer?: ReactNode;
   /** Chat host root; inert while the modal is up. */
@@ -164,8 +148,7 @@ export const WorkPanelModal = forwardRef<HTMLDivElement, WorkPanelModalProps>(
       icon,
       onClose,
       onExitFull,
-      contentSlotRef,
-      onContentScroll,
+      contentSlot,
       footerRef,
       footer,
       inertRoot,
@@ -230,11 +213,7 @@ export const WorkPanelModal = forwardRef<HTMLDivElement, WorkPanelModalProps>(
               <X size={18} />
             </button>
           </WorkPanelHeader>
-          <div
-            className="interaction-panel-content"
-            ref={contentSlotRef}
-            onScroll={onContentScroll}
-          />
+          {contentSlot}
           <div className="interaction-panel-footer" ref={footerRef}>
             {footer}
           </div>
