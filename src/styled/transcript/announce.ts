@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import type { AgentTranscript } from "../../types/transcript";
-import { humanizeHandle } from "../reasoning/SubagentBlock";
 import type { FlowItem } from "./flow";
 import type { ActivityLabels } from "./labels";
 import { failureSummary } from "./lane";
@@ -38,7 +37,7 @@ export function pieces(
 			if (unit.kind === "subagent") {
 				const { subagentType, status: ended, result } = unit.data;
 				const outcome = ended === "failed" ? failureSummary(result) || labels.stepFailed : labels.done;
-				return [{ key: `${unit.index}`, said: [sentence(`${humanizeHandle(subagentType)}: ${outcome}`)] }];
+				return [{ key: `${unit.index}`, said: [sentence(`${labels.specialist(subagentType)}: ${outcome}`)] }];
 			}
 			const { toolDescription, toolDone, success, content } = unit.chunk;
 			const text =

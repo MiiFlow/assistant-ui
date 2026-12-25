@@ -44,24 +44,26 @@ export function useReadable<T extends { key: string }>(value: T, on: boolean): T
 
 /**
  * Words that change in place: the letters both phrases start with stay, the
- * rest is exchanged ("Search|ing the web" → "Search|ed 14 websites").
+ * rest is exchanged ("Search|ing the web" → "Search|ed 14 websites"). `start`
+ * is how far along the line they begin. When that moves, all of them are
+ * exchanged, and the old ones leave from where they were.
  */
-export function Phrase({ text, animate }: { text: string; animate: boolean }) {
-	const [change, setChange] = useState<{ text: string; from: string | null; n: number }>({ text, from: null, n: 0 });
+export function Phrase({ text, animate, start = 0 }: { text: string; animate: boolean; start?: number }) {
+	const [change, setChange] = useState<{ text: string; from: string | null; n: number; start: number; moved: number }>({ text, from: null, n: 0, start, moved: 0 });
 	let current = change;
-	if (change.text !== text) {
-		current = { text, from: change.text, n: change.n + 1 };
+	if (change.text !== text || change.start !== start) {
+		current = { text, from: change.text, n: change.n + 1, start, moved: start - change.start };
 		setChange(current);
 	}
 	if (!animate || current.from === null) return <span className="mf-tx-phrase">{text}</span>;
-	const kept = sharedStart(current.from, text);
+	const kept = current.moved ? 0 : sharedStart(current.from, text);
 	return (
 		<span className="mf-tx-phrase" data-changing="">
 			{text.slice(0, kept)}
 			<span key={current.n} className="mf-tx-new" onAnimationEnd={() => setChange((c) => ({ ...c, from: null }))}>
 				{text.slice(kept)}
 			</span>
-			<span key={`old-${current.n}`} className="mf-tx-old" aria-hidden>
+			<span key={`old-${current.n}`} className="mf-tx-old" style={{ marginLeft: -current.moved }} aria-hidden>
 				<span style={{ visibility: "hidden" }}>{current.from.slice(0, kept)}</span>
 				{current.from.slice(kept)}
 			</span>

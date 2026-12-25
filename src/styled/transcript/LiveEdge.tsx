@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { injectBeamerKeyframes } from "../../utils/beamer";
-import type { ActivityDoing, ActivityMarkRenderer, ActivityState } from "./labels";
+import type { ActivityDoing, ActivityMarkRenderer, ActivityState, ActivityWork } from "./labels";
 import { NOTICE_PX, look, rest } from "./look";
 
 /**
@@ -11,13 +11,12 @@ import { NOTICE_PX, look, rest } from "./look";
  */
 export type EdgeState = "run" | "wait" | "rest" | "off" | "fail" | "none";
 
-const MARK_STATE: Record<EdgeState, ActivityState> = {
+const MARK_STATE: Record<Exclude<EdgeState, "none">, ActivityState> = {
 	run: "running",
 	wait: "waiting",
 	rest: "done",
 	off: "stopped",
 	fail: "failed",
-	none: "done",
 };
 
 /** The last character of the text being written, unless it sits in code or a
@@ -48,6 +47,35 @@ function sendButton(from: Element): Element | null {
 	return null;
 }
 
+/** An act stays this long, so short steps do not make the mark change its mind. */
+const ACT_MS = 1200;
+/** A pause between two steps is only thinking once it lasts. */
+const PAUSE_MS = 700;
+
+/** What the mark shows of a running reply: what it does now, at a pace to follow. */
+function useAct(doing: ActivityDoing, work: ActivityWork | undefined, state: EdgeState) {
+	const on = state === "run";
+	const [shown, setShown] = useState({ doing, work });
+	const since = useRef(0);
+	const same = shown.doing === doing && shown.work === work;
+	// Off, it keeps up, so turning on does not bring back an old act. Fading
+	// out, it stays as it was.
+	if (!on && state !== "none" && !same) setShown({ doing, work });
+	useEffect(() => {
+		since.current = performance.now();
+	}, [shown]);
+	useEffect(() => {
+		if (!on || same) return;
+		const left = since.current + ACT_MS - performance.now();
+		const timer = setTimeout(() => setShown({ doing, work }), Math.max(left, doing === "thinking" ? PAUSE_MS : 0));
+		return () => clearTimeout(timer);
+	}, [on, same, doing, work]);
+	return shown;
+}
+
+/** How far short of its place a pushed mark starts: within the gap above the slot. */
+const PUSHED_PX = 4;
+
 interface Point {
 	x: number;
 	y: number;
@@ -63,7 +91,6 @@ function createFollower(greet: () => void) {
 	let still = false;
 	let pointer: Point | null = null;
 	let at: Point | null = null;
-	let near = false;
 	let last = 0;
 	let frame = 0;
 
@@ -77,12 +104,8 @@ function createFollower(greet: () => void) {
 	const glance = (x: number, y: number) => {
 		if (!el) return;
 		if (!pointer || still) return rest(el);
-		const dx = pointer.x - x;
-		const dy = pointer.y - y;
-		look(el, dx, dy);
-		const close = Math.hypot(dx, dy) < 16;
-		if (close && !near && state === "rest") greet();
-		near = close;
+		const came = look(el, pointer.x - x, pointer.y - y);
+		if (came && state === "rest") greet();
 	};
 
 	function step(now: number) {
@@ -108,7 +131,10 @@ function createFollower(greet: () => void) {
 			if (!at || still || dt > 250) at = to;
 			else {
 				const ease = 1 - Math.exp(-Math.min(50, dt) / 48);
-				at = { x: at.x + (to.x - at.x) * ease, y: at.y + (to.y - at.y) * ease };
+				// What arrives takes the mark's place and pushes it down ahead of
+				// itself: gliding all the way, the mark would lie over new words.
+				const y = Math.max(at.y, to.y - PUSHED_PX);
+				at = { x: at.x + (to.x - at.x) * ease, y: y + (to.y - y) * ease };
 			}
 			moving = Math.hypot(to.x - at.x, to.y - at.y) > 0.1;
 			if (!moving) at = to;
@@ -184,6 +210,7 @@ function createFollower(greet: () => void) {
 export function LiveEdge({
 	state,
 	doing,
+	work,
 	mark,
 	watched,
 	fresh,
@@ -193,6 +220,8 @@ export function LiveEdge({
 	state: EdgeState;
 	/** What a running reply is busy with. */
 	doing: ActivityDoing;
+	/** The kind of work, while it is working. */
+	work?: ActivityWork;
 	mark: ActivityMarkRenderer;
 	/** On screen while it ran: only then may it perform its completion. */
 	watched: boolean;
@@ -209,6 +238,10 @@ export function LiveEdge({
 	const [follower] = useState(() => createFollower(() => setGreeting((n) => n + 1)));
 	const [fromSend] = useState(fresh);
 	const writing = state === "run" && doing === "writing";
+	// It fades out as it was: a reply that failed never turns into a finished one.
+	const [shown, setShown] = useState(state === "none" ? "rest" : state);
+	if (state !== "none" && state !== shown) setShown(state);
+	const act = useAct(doing, work, state);
 
 	useLayoutEffect(() => {
 		// It measures where things are, so the first turn's styles must be in.
@@ -254,9 +287,10 @@ export function LiveEdge({
 		<>
 			<span ref={element} className="mf-tx-edge" data-state={state} data-alone={alone ? "" : undefined} aria-hidden>
 				<span className="mf-tx-edge-mark" key={greeting}>
-					{mark(MARK_STATE[state], {
+					{mark(MARK_STATE[shown], {
 						live: (watched || greeting > 0) && !reducedMotion,
-						doing: state === "run" ? doing : undefined,
+						doing: shown === "run" ? act.doing : undefined,
+						work: shown === "run" ? act.work : undefined,
 					})}
 				</span>
 			</span>

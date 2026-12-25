@@ -75,6 +75,7 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
       autoScroll = true,
       showScrollToBottom = true,
       jumpMark,
+      jumpEndMark,
       scrollAnchorId = null,
       scrollPreviousItemPeek,
       history,
@@ -85,6 +86,7 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
     const content = useRef<HTMLDivElement | null>(null);
     const spacer = useRef<HTMLDivElement | null>(null);
     const endOfList = useRef<HTMLSpanElement | null>(null);
+    const jumpLayer = useRef<HTMLDivElement | null>(null);
     const mode = useRef<Mode>("initial");
     const lastAnchor = useRef<string | null>(null);
     const landmarks = useRef<Landmark[]>([]);
@@ -115,6 +117,13 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
           ":scope > [data-message-id]",
         ) ?? [],
       );
+    // The jump button goes away once the end is in sight, pressed or not, and a
+    // hidden button cannot keep focus. A keyboard reader on it carries on from
+    // the end: the next Tab leaves the list, not back up to its first control.
+    const leaveJumpButton = useCallback(() => {
+      if (jumpLayer.current?.querySelector("button:focus-visible"))
+        endOfList.current?.focus({ preventScroll: true });
+    }, []);
     // How much of the transcript's end has been on screen, and its last size.
     const seenTail = useRef<Tail | null>(null);
     const lastTail = useRef<Tail | null>(null);
@@ -155,11 +164,12 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
         unseen =
           !glide.current && mode.current !== "following" && hasUnseenOutput(seenTail.current, now);
       }
-      setWithinJumpThreshold(
+      const within =
         !unseen &&
-          el.scrollHeight - el.clientHeight - el.scrollTop <= JUMP_TO_LATEST_THRESHOLD_PX,
-      );
-    }, []);
+        el.scrollHeight - el.clientHeight - el.scrollTop <= JUMP_TO_LATEST_THRESHOLD_PX;
+      if (within) leaveJumpButton();
+      setWithinJumpThreshold(within);
+    }, [leaveJumpButton]);
     // The transcript's height at the last correction or accepted scroll.
     const lastHeight = useRef(0);
     // A host can hide a mounted list (`display: none`, as a tab does). It has no
@@ -641,17 +651,14 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
           </div>
         </div>
         {showScrollToBottom && (
-          <div className="chat-jump-layer">
+          <div ref={jumpLayer} className="chat-jump-layer">
             <ScrollToBottomButton
               label="Jump to latest"
               mark={jumpMark}
+              endMark={jumpEndMark}
               isAtBottom={withinJumpThreshold}
-              onScrollToBottom={(event) => {
-                // The button goes away. A keyboard reader carries on from the
-                // end, where they asked to be: the next Tab leaves the list,
-                // not back up to its first control.
-                if (event.currentTarget.matches(":focus-visible"))
-                  endOfList.current?.focus({ preventScroll: true });
+              onScrollToBottom={() => {
+                leaveJumpButton();
                 mode.current = "following";
                 glideNext.current = true;
                 correct();

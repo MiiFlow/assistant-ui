@@ -25,8 +25,9 @@ export type FlowItem =
 	| { type: "text"; id: string; index: number; block: TranscriptBlock }
 	| { type: "reasoning"; id: string; index: number; block: TranscriptBlock }
 	/** `quiet` work only looked something up; consecutive quiet work is one line.
-	 *  Specialists sent out one after another are one team. */
-	| { type: "work"; id: string; index: number; quiet: boolean; units: WorkUnit[] };
+	 *  Specialists sent out one after another are one team. `moved`: the reply
+	 *  went on after it, even if what it said was then taken back. */
+	| { type: "work"; id: string; index: number; quiet: boolean; units: WorkUnit[]; moved: boolean };
 
 function toolUnit(block: TranscriptBlock, index: number): WorkUnit | null {
 	const chunk = block.chunk;
@@ -106,9 +107,14 @@ export function buildFlow(
 	// The line a call had to itself before it was left out. The work that takes
 	// its place takes the line over, so what is on screen is not built again.
 	let vacant: { id: string; index: number; at: number } | undefined;
+	const goOn = () => {
+		const last = items[items.length - 1];
+		if (last?.type === "work") last.moved = true;
+	};
 	blocks.forEach((block, index) => {
-		if (block.withdrawn) return;
+		if (block.withdrawn) return goOn();
 		if (block.kind === "text" || block.kind === "reasoning") {
+			goOn();
 			items.push({ type: block.kind, id: block.id, index, block });
 			return;
 		}
@@ -120,10 +126,13 @@ export function buildFlow(
 		const at = items.length;
 		if (neverHappened(block, latestStepAfter[index]!)) {
 			if (!joins && vacant?.at !== at) vacant = { id: block.id, index, at };
-		} else if (joins) last.units.push(unit);
-		else {
+		} else if (joins) {
+			last.units.push(unit);
+			last.moved = false;
+		} else {
+			goOn();
 			const line = unit.kind === "tool" && vacant?.at === at ? vacant : { id: block.id, index };
-			items.push({ type: "work", id: line.id, index: line.index, quiet, units: [unit] });
+			items.push({ type: "work", id: line.id, index: line.index, quiet, units: [unit], moved: false });
 		}
 	});
 	return items;

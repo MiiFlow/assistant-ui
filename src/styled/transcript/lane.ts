@@ -1,7 +1,6 @@
 import type { SubagentChunkData } from "../../types";
 import type { AgentTranscript } from "../../types/transcript";
 import { stripCitationMarkers } from "../../utils/citations";
-import { humanizeHandle } from "../reasoning/SubagentBlock";
 import { humanizeToolName } from "../reasoning/tool-label";
 import { specialistCalls, type WorkUnit } from "./flow";
 import type { ActivityLabels } from "./labels";
@@ -59,7 +58,7 @@ export const cutOff = (run: RunStatus, labels: ActivityLabels) => (run === "stop
  *  itself has said it already. */
 function finding(data: SubagentChunkData): string {
 	if (!data.result || data.transferred) return "";
-	return sentences(plainText(data.result), true)[0] ?? "";
+	return (sentences(plainText(data.result), true)[0] ?? "").replace(/^(?:key )?(?:findings?|results?|summary|answer)\s*:\s*/i, "");
 }
 
 export function describe(unit: WorkUnit, status: LaneStatus, run: RunStatus, labels: ActivityLabels) {
@@ -79,7 +78,7 @@ export function describe(unit: WorkUnit, status: LaneStatus, run: RunStatus, lab
 							: current
 								? current.toolActive || current.toolDescription || humanizeToolName(current.toolName)
 								: labels.working;
-		return { title: humanizeHandle(data.subagentType), action };
+		return { title: labels.specialist(data.subagentType), action };
 	}
 	const chunk = unit.chunk;
 	const approvalLabel = chunk.approvalOutcome === "approved"

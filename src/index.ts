@@ -136,6 +136,7 @@ export type {
   ActivityLabels,
   ActivityMarkRenderer,
   ActivityDoing,
+  ActivityWork,
   SpecialistMarkRenderer,
   SpecialistState,
   ActivityState,

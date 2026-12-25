@@ -38,6 +38,9 @@ export interface MessageListProps {
 	/** Shown on that button in place of its arrow, in 20px: the agent's mark
 	 *  while it works out of sight. With `scrollAnchorId` only. */
 	jumpMark?: ReactNode;
+	/** How the reply ended, shown there once `jumpMark` is taken away while the
+	 *  reader is elsewhere, until they reach the end. */
+	jumpEndMark?: ReactNode;
 	/** Additional CSS classes applied to the transcript container (e.g. horizontal padding) */
 	className?: string;
 	/** Pixels of the previous turn left visible above an anchored one. Defaults

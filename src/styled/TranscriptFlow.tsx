@@ -10,13 +10,14 @@ import type { StreamingChunk } from "../types";
 import { MarkdownContent } from "./MarkdownContent";
 import { formatElapsed } from "./reasoning/atoms";
 import { pieces, useSpoken } from "./transcript/announce";
-import { buildFlow, type FlowItem } from "./transcript/flow";
+import { buildFlow, type FlowItem, type WorkUnit } from "./transcript/flow";
 import { FoldedWork } from "./transcript/FoldedWork";
 import { ActivityFace } from "./transcript/ActivityFace";
 import { DEFAULT_ACTIVITY_LABELS, type ActivityLabels, type ActivityMarkRenderer, type SpecialistMarkRenderer } from "./transcript/labels";
 import { LONG_STEP_SECONDS, laneStatus } from "./transcript/lane";
 import { LiveEdge, type EdgeState } from "./transcript/LiveEdge";
 import { Phrase } from "./transcript/Phrase";
+import { stepKind } from "./transcript/step-kind";
 import { WorkLanes } from "./transcript/WorkLanes";
 import { useToolActivity, isToolActivityActive } from "./transcript/ToolActivity";
 
@@ -160,17 +161,17 @@ export function TranscriptFlow({
 	const waited = quiet ? Math.max(0, (now - still.since) / 1000) : 0;
 
 	// The live edge: the one place where something is happening.
-	const isRunning = (item: FlowItem) =>
-		item.type === "work" &&
-		item.units.some((unit) => laneStatus(unit, status, unit.kind === "tool" ? resolveActivity(unit.chunk) : undefined) === "running");
+	const isRunning = (unit: WorkUnit) =>
+		laneStatus(unit, status, unit.kind === "tool" ? resolveActivity(unit.chunk) : undefined) === "running";
 	const current = latest ?? true;
-	const underWay = running || backgroundActive ? flow.find(isRunning) : undefined;
+	const underWay = running || backgroundActive ? flow.flatMap((item) => (item.type === "work" ? item.units.filter(isRunning) : [])).pop() : undefined;
+	const work = underWay && (underWay.kind === "subagent" ? "team" : underWay.chunk.toolWrites ? "write" : stepKind(underWay.chunk.toolName));
 	const writing = running && !reconnecting && !underWay && last?.type === "text" && !quiet;
 	const doing = writing ? "writing" : underWay ? "working" : "thinking";
 	let edge: EdgeState = "none";
 	// Words beside the mark, only when they say something it cannot. `null`: no line.
 	let tail: string | null = null;
-	if (running && reconnecting) [edge, tail] = ["off", labels.reconnecting];
+	if (running && reconnecting) [edge, tail] = ["run", labels.reconnecting];
 	else if (running) [edge, tail] = ["run", statusLine || (!underWay && waited >= LONG_STEP_SECONDS ? formatElapsed(waited) : "")];
 	else if (needsAttention && current) [edge, tail] = ["wait", labels.needsAttention];
 	else if (backgroundActive) [edge, tail] = ["run", labels.background];
@@ -270,7 +271,7 @@ export function TranscriptFlow({
 						</div>
 					</details>
 				) : (
-					<WorkLanes {...line} quiet={item.quiet} units={item.units} />
+					<WorkLanes {...line} quiet={item.quiet} units={item.units} moved={item.moved} />
 				)}
 			</Entry>
 		);
@@ -339,6 +340,7 @@ export function TranscriptFlow({
 			{!nested && <LiveEdge
 				state={edge}
 				doing={doing}
+				work={work}
 				alone={flow.length === 0}
 				mark={activityMark ?? (waitingMark ? () => waitingMark : packageMark)}
 				watched={watched}

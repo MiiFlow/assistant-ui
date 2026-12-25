@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useMouseKeepsFocus } from "../hooks/use-mouse-keeps-focus";
 import { cn } from "../utils/cn";
 import { usePrefersReducedMotion } from "../hooks/use-reduced-motion";
@@ -15,8 +15,11 @@ export interface ScrollToBottomButtonProps {
    *  button is a round icon labelled "Scroll to bottom" for assistive tech. */
   label?: string;
   /** Stands in for the arrow, e.g. the agent's mark while it is still busy
-   *  below. Drawn in 20px. */
+   *  below. It gets 20px of height; a taller one may overlap the padding. */
   mark?: ReactNode;
+  /** How it ended, for a reader who was not at the end to see it: takes the
+   *  place of a `mark` that is taken away, until they get there. */
+  endMark?: ReactNode;
 }
 
 /**
@@ -33,8 +36,20 @@ export function ScrollToBottomButton({
   onScrollToBottom,
   className,
   label,
-  mark,
+  mark: busyMark,
+  endMark,
 }: ScrollToBottomButtonProps) {
+  const busy = !!busyMark;
+  const [was, setWas] = useState(busy);
+  // Once the reader gets there the button fades out as it is; the next time
+  // it is an arrow again.
+  const [missed, setMissed] = useState<"no" | "yes" | "seen">("no");
+  if (was !== busy) {
+    setWas(busy);
+    setMissed(busy || isAtBottom ? "no" : "yes");
+  } else if (missed === "yes" && isAtBottom) setMissed("seen");
+  else if (missed === "seen" && !isAtBottom) setMissed("no");
+  const mark = busyMark || (missed !== "no" && endMark);
   // Pressing it hides it, and a hidden button cannot keep focus.
   const press = useMouseKeepsFocus();
   // A face here looks at a pointer nearby, as it does in the reply.
@@ -77,7 +92,7 @@ export function ScrollToBottomButton({
         className,
       )}
     >
-      {mark && <span ref={face} className="grid h-5 w-5 place-items-center" data-watched="" aria-hidden>{mark}</span>}
+      {mark && <span ref={face} className="grid h-5 min-w-5 place-items-center" data-watched="" aria-hidden>{mark}</span>}
       {/* ArrowDown icon — inline SVG to avoid lucide-react dependency */}
       {!mark && <svg
         width={label ? 14 : 16}

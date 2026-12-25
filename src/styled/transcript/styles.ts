@@ -5,12 +5,16 @@
  *
  * Motion rules:
  * - Only what is under way moves: the mark, the picture of a running step, the
- *   face of a working specialist. What has ended is still.
+ *   face of a working specialist. What has ended is still, once its tick has
+ *   shown and gone.
+ * - Finishing never restyles words: a line has one ink and one height, and its
+ *   picture says how it stands.
  * - An animation starts because something arrived or changed, never because an
  *   attribute around it did: no rule here may give a word that is already on
  *   screen another `animation-name`, which would play its entrance again.
- * - Only `opacity` and `transform` animate, apart from small colour changes.
- *   Rows keep their height while their words change.
+ * - Only `opacity` and `transform` animate, apart from small colour changes and
+ *   the one fold: specialists closing into their heading once the reply has
+ *   moved on. Rows keep their height while their words change.
  * - Only a turn that was watched while it ran moves. `data-watched` says so to
  *   what loops; it can appear later, when a loaded turn goes on, so what enters
  *   carries `data-enters`, decided once when it mounts.
@@ -20,11 +24,12 @@ export const TRANSCRIPT_CSS = `
 --mf-tx-accent:var(--chat-activity,var(--chat-primary));
 --mf-tx-surface:var(--chat-surface,#ffffff);
 --mf-tx-rule:var(--chat-rule,color-mix(in srgb,var(--chat-text) 18%,var(--mf-tx-surface)));
+--mf-tx-thread:color-mix(in srgb,var(--chat-text) 14%,var(--mf-tx-surface));
 --mf-tx-muted:color-mix(in srgb,var(--chat-text) 70%,transparent);
 --mf-tx-ok:var(--chat-tone-success-fg,#19734A);
 --mf-tx-ease:cubic-bezier(.22,1,.36,1);
 position:relative;min-width:0;font-family:var(--chat-font-family,inherit)}
-.mf-tx-flow{display:flex;flex-direction:column;gap:10px;min-width:0}
+.mf-tx-flow{container-type:inline-size;display:flex;flex-direction:column;gap:10px;min-width:0}
 .mf-tx-item{min-width:0}
 .mf-tx-item[hidden]{display:none}
 .mf-tx-enter{animation:mf-tx-in 180ms var(--mf-tx-ease) both}
@@ -33,7 +38,6 @@ position:relative;min-width:0;font-family:var(--chat-font-family,inherit)}
 .mf-tx-lane{min-width:0}
 .mf-tx-lane-row{display:grid;grid-template-columns:34px minmax(0,1fr);align-items:start;width:100%;min-height:28px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--mf-tx-muted);font:inherit;font-size:14px;line-height:22px;text-align:left;transition:color 180ms ease-out}
 button.mf-tx-lane-row{cursor:pointer}
-.mf-tx-lane[data-status="running"]>.mf-tx-lane-row{color:var(--chat-text)}
 .mf-tx-slot{width:24px;height:28px;display:grid;place-items:center}
 /* The chevron takes no width of its own, so it never wraps onto a line alone. */
 .mf-tx-lane-text{display:block;min-width:0;padding:3px 19px 3px 0;overflow-wrap:anywhere}
@@ -49,24 +53,40 @@ button.mf-tx-lane-row{cursor:pointer}
 .mf-tx-folded .mf-tx-slot{display:none}
 
 /* A step: the picture of what it does, and on its corner how it ended. */
-.mf-tx-glyph{position:relative;display:grid;place-items:center;width:24px;height:24px;border-radius:8px;--mf-tx-glyph:color-mix(in srgb,var(--chat-text) 6%,var(--mf-tx-surface));background:var(--mf-tx-glyph);color:var(--mf-tx-muted);transition:color 180ms ease-out,background-color 180ms ease-out}
-.mf-tx-glyph[data-more]::before{content:"";position:absolute;inset:3px -3px 3px auto;width:8px;border-radius:0 6px 6px 0;background:color-mix(in srgb,var(--chat-text) 12%,var(--mf-tx-surface));z-index:-1}
+.mf-tx-glyph{position:relative;display:grid;place-items:center;width:24px;height:24px;border-radius:8px;--mf-tx-glyph:transparent;background:var(--mf-tx-glyph);color:var(--mf-tx-muted);transition:color 180ms ease-out,background-color 180ms ease-out}
 .mf-tx-slot{isolation:isolate}
-[data-status="running"]>.mf-tx-lane-row .mf-tx-glyph{color:var(--mf-tx-accent);--mf-tx-glyph:color-mix(in srgb,var(--mf-tx-accent) 13%,var(--mf-tx-surface))}
-[data-status="queued"]>.mf-tx-lane-row .mf-tx-picture{opacity:.55}
+.mf-tx-glyph[data-status="running"]{color:color-mix(in srgb,var(--mf-tx-accent) 78%,var(--chat-text));--mf-tx-glyph:color-mix(in srgb,var(--mf-tx-accent) 13%,var(--mf-tx-surface))}
+.mf-tx-glyph[data-status="queued"] .mf-tx-picture{opacity:.55}
+/* Lookups in a row share a line: a picture for each, in the order they began,
+   then the words of one. Past five, the oldest are a number. */
+.mf-tx-lane-row[data-tokens]{grid-template-columns:auto minmax(0,1fr)}
+/* Beside several pictures the words keep to one line, so the row keeps its
+   height while they change. Opened, it says them all in full. */
+[data-tokens="many"]>.mf-tx-lane-text{display:flex;align-items:baseline}
+[data-tokens="many"]>.mf-tx-lane-text>*{flex:none;white-space:pre}
+[data-tokens="many"]>.mf-tx-lane-text>.mf-tx-lane-title{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+[data-tokens="many"]>.mf-tx-lane-text>.mf-tx-lane-title:has([data-changing]){text-overflow:clip}
+.mf-tx-tokens{display:flex;align-items:center;gap:4px;width:auto;margin-right:10px}
+.mf-tx-more{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.mf-tx-tokens[data-slid="0"]>:not(.mf-tx-more){animation:mf-tx-slid-a 220ms var(--mf-tx-ease)}
+.mf-tx-tokens[data-slid="1"]>:not(.mf-tx-more){animation:mf-tx-slid-b 220ms var(--mf-tx-ease)}
+@keyframes mf-tx-slid-a{from{transform:translateX(28px)}}
+@keyframes mf-tx-slid-b{from{transform:translateX(28px)}}
 .mf-tx-picture{width:16px;height:16px;overflow:visible}
 .mf-tx-picture g{transform-box:fill-box;transform-origin:center}
 .mf-tx-icon{position:absolute;right:-4px;bottom:-4px;width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1.5px var(--mf-tx-surface)}
 .mf-tx-icon circle{fill:var(--mf-tx-ok)}
 .mf-tx-icon path{stroke:var(--mf-tx-surface);stroke-dasharray:1}
-.mf-tx-lane:is([data-status="failed"],[data-partial])>.mf-tx-lane-row .mf-tx-icon circle{fill:var(--chat-error)}
-.mf-tx-lane[data-status="interrupted"]>.mf-tx-lane-row .mf-tx-icon circle{fill:color-mix(in srgb,var(--chat-text) 60%,var(--mf-tx-surface))}
+.mf-tx-icon:is([data-status="failed"],[data-partial]) circle{fill:var(--chat-error)}
+.mf-tx-icon[data-status="interrupted"] circle{fill:color-mix(in srgb,var(--chat-text) 60%,var(--mf-tx-surface))}
 .mf-tx-icon[data-draw]{animation:mf-tx-stamp 180ms var(--mf-tx-ease) both}
+.mf-tx-glyph .mf-tx-icon[data-status="done"]:not([data-partial]){opacity:0;animation:mf-tx-tick 1.5s var(--mf-tx-ease)}
+@keyframes mf-tx-tick{0%{opacity:0;transform:scale(.4)}12%,80%{opacity:1;transform:none}100%{opacity:0;transform:none}}
 .mf-tx-icon[data-draw] path{animation:mf-tx-draw 180ms var(--mf-tx-ease) 120ms both}
 @keyframes mf-tx-stamp{from{opacity:0;transform:scale(.4)}}
 @keyframes mf-tx-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 .mf-tx-picture[data-enters]{animation:mf-tx-in 180ms var(--mf-tx-ease)}
-.mf-tx[data-watched] [data-status="running"]>.mf-tx-lane-row .mf-tx-picture g{animation:var(--play) 1.8s cubic-bezier(.45,.05,.4,1) infinite}
+.mf-tx[data-watched] .mf-tx-glyph[data-status="running"] .mf-tx-picture g{animation:var(--play) 1.8s cubic-bezier(.45,.05,.4,1) infinite}
 .mf-tx-picture g:nth-of-type(2){animation-delay:140ms!important}
 .mf-tx-picture g:nth-of-type(3){animation-delay:280ms!important}
 [data-kind="search"]{--play:mf-tx-seek}
@@ -89,26 +109,64 @@ button.mf-tx-lane-row{cursor:pointer}
 .mf-tx-dot{width:7px;height:7px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--mf-tx-muted)}
 .mf-tx-dot[data-failed]{box-shadow:inset 0 0 0 1.5px var(--chat-error)}
 
-/* Specialists: one panel, one row each. A row keeps its height while it works. */
-.mf-tx-team{border:1px solid var(--mf-tx-rule);border-radius:16px;overflow:hidden;background:var(--mf-tx-surface)}
-.mf-tx-mate+.mf-tx-mate{border-top:1px solid color-mix(in srgb,var(--mf-tx-rule) 60%,transparent)}
-.mf-tx-mate>.mf-tx-mate-row{grid-template-columns:32px minmax(0,1fr) auto;align-items:center;column-gap:12px;min-height:56px;padding:8px 12px;border-radius:0;color:var(--mf-tx-muted)}
-.mf-tx-mate-row.mf-focus:focus-visible{outline-offset:-3px;border-radius:14px}
-@media (hover:hover){button.mf-tx-mate-row:hover{background:color-mix(in srgb,var(--chat-text) 4%,transparent)}}
-.mf-tx-mate-text{min-width:0;line-height:20px}
-.mf-tx-mate-name{display:block;font-weight:600;color:var(--chat-text);overflow-wrap:anywhere}
-.mf-tx-mate .mf-tx-mate-text .mf-tx-lane-act{display:block;font-size:13px;min-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* What it found matters more than what it is doing, and is read in full. */
-.mf-tx-mate .mf-tx-lane-act{transition:color 180ms ease-out 100ms}
-.mf-tx-mate[data-status="running"] .mf-tx-lane-act{color:var(--mf-tx-muted)}
-.mf-tx-mate[data-status="done"] .mf-tx-lane-act{color:var(--chat-text)}
-.mf-tx-mate:not([data-status="running"]) .mf-tx-mate-text .mf-tx-lane-act{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
-.mf-tx-mate[data-status="failed"] .mf-tx-mate-text .mf-tx-lane-act{display:block}
-.mf-tx-mate-end{display:flex;align-items:center;gap:8px;font-size:12px}
+/* Work that follows work hangs on one hairline, drawn down to what is new. */
+.mf-tx-k-work,.mf-tx-mate,.mf-tx-team>.mf-tx-lane{position:relative}
+.mf-tx-k-work:not([hidden]):not(:has(>.mf-tx-team[data-open])):has(+.mf-tx-k-work:not([hidden]))::after,.mf-tx-mate:not(:last-child)::after,.mf-tx-team>.mf-tx-lane::after{content:"";position:absolute;left:11.5px;top:29px;bottom:-9px;width:1px;background:var(--mf-tx-thread);transform-origin:top;pointer-events:none}
+.mf-tx-mate:not(:last-child)::after{top:25px;bottom:-7px}
+.mf-tx-team>.mf-tx-lane::after{top:27px;bottom:-7px}
+/* Taller rows for a finger: the marks sit 8px lower, and so do the threads. */
+@media (pointer:coarse){
+.mf-tx-k-work::after{top:37px!important;bottom:-17px!important}
+.mf-tx-mate::after{top:33px!important;bottom:-15px!important}
+.mf-tx-team>.mf-tx-lane::after{top:35px!important;bottom:-15px!important}
+}
+.mf-tx:not([data-settled]) :is(.mf-tx-k-work:has(+.mf-tx-k-work.mf-tx-enter),.mf-tx-mate:has(+.mf-tx-mate[data-enters]))::after{animation:mf-tx-thread 240ms var(--mf-tx-ease) backwards}
+@keyframes mf-tx-thread{from{transform:scaleY(0)}}
+/* Its thread belongs to the specialists; folded, there is nothing to lead to. */
+.mf-tx-team>.mf-tx-lane::after{transition:opacity 180ms ease-out}
+.mf-tx-team:not([data-open])>.mf-tx-lane::after{opacity:0}
+
+/* Specialists: one line each, at one height and in one ink from start to end. */
+.mf-tx-mates{display:grid;grid-template-rows:0fr;visibility:hidden;opacity:0;transition:grid-template-rows 240ms var(--mf-tx-ease),margin-bottom 240ms var(--mf-tx-ease),opacity 180ms ease-out,visibility 0s 240ms}
+/* The room below is for the last mark's corner, which the fold would cut. */
+.mf-tx-mates>div{min-height:0;overflow:hidden}
+.mf-tx-mates>div::after{content:"";display:block;height:4px}
+.mf-tx-mates{margin-bottom:0}
+.mf-tx-team[data-open]>.mf-tx-mates{margin-bottom:-4px}
+.mf-tx-team[data-open]>.mf-tx-mates{grid-template-rows:1fr;visibility:visible;opacity:1;transition-delay:0s}
+.mf-tx-mate{margin-top:4px}
+.mf-tx-mate>.mf-tx-mate-row{display:flex;align-items:center;color:var(--mf-tx-muted)}
+.mf-tx-mate-row>.mf-tx-slot{flex:none;margin-right:10px}
+.mf-tx-mate-row.mf-focus:focus-visible{outline-offset:-2px}
+/* The text takes the whole line, so the chevron stays put while words change. */
+.mf-tx-mate-text{flex:1 1 0;display:flex;align-items:baseline;gap:8px;min-width:0;overflow:hidden}
+.mf-tx-mate-name{flex:none;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--chat-text)}
+/* What it does and what it found are one text in one look: finishing must not restyle it. */
+.mf-tx-mate-text .mf-tx-lane-act{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mf-tx-muted)}
+.mf-tx-mate-text .mf-tx-lane-act:has([data-changing]){text-overflow:clip}
+/* Opened, it says the same in full just below. */
+.mf-tx-mate-row[aria-expanded="true"] .mf-tx-lane-act{display:none!important}
+.mf-tx-mate-end{flex:none;display:flex;align-items:center;gap:8px;padding:0 8px;font-size:12px}
 .mf-tx-mate-end .mf-tx-chev{margin:0}
-.mf-tx-mate>.mf-tx-lane-body{padding:6px 12px 14px 56px}
+@container (max-width:460px){
+.mf-tx-mate-text{display:block;padding:3px 0}
+.mf-tx-mate-name{display:block;max-width:none}
+.mf-tx-mate-text .mf-tx-lane-act{display:block;min-height:22px}
+.mf-tx-mate>.mf-tx-mate-row{align-items:start}
+/* Two lines are tall enough for a finger; the mark stays beside the name. */
+.mf-tx-mate>.mf-tx-mate-row>.mf-tx-slot{height:28px!important}
+.mf-tx-mate::after{top:25px!important;bottom:-7px!important}
+.mf-tx-mate-end{min-height:28px}
+}
+@container (min-width:460.02px){.mf-tx-idle{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
+.mf-tx-mate-mark{position:relative;display:grid;place-items:center;width:24px;height:24px;border-radius:8px;transition:background-color 180ms ease-out}
+.mf-tx-mate-who{display:grid;place-items:center}
+.mf-tx-mate>.mf-tx-lane-body{padding:4px 0 12px 34px}
 .mf-tx-mate[data-enters]{animation:mf-tx-join 180ms var(--mf-tx-ease) 60ms backwards}
-@keyframes mf-tx-join{from{opacity:0;transform:translateY(6px)}}
+@keyframes mf-tx-join{from{opacity:0;transform:translateY(-4px)}}
+/* A specialist at work is lit as a step is; one whose turn has not come is faint. */
+.mf-tx-mate[data-status="running"] .mf-tx-mate-mark{background:color-mix(in srgb,var(--mf-tx-accent) 13%,transparent)}
+.mf-tx-mate[data-status="queued"] .mf-tx-mate-who{opacity:.5}
 
 /* The old words leave before the new ones come, on one line, inside the row. */
 :is(.mf-tx-lane-text,.mf-tx-tail){overflow-x:clip}
@@ -124,7 +182,7 @@ button.mf-tx-lane-row{cursor:pointer}
 .mf-tx-tail[data-running]{margin-bottom:calc(-8px - var(--mf-tx-foot-lap,0px))}
 .mf-tx-tail:first-child{margin-top:8px}
 .mf-tx-below{display:flow-root}
-.mf-tx-tail-slot{flex:none;width:28px;height:28px;display:grid;place-items:center}
+.mf-tx-tail-slot{flex:none;width:28px;height:28px;margin-left:-2px;display:grid;place-items:center}
 
 .mf-tx-lane-body{padding:2px 0 8px 34px;min-width:0}
 .mf-tx-term{margin:2px 0;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--chat-text) 5%,transparent);font:12px/1.6 var(--chat-font-mono,ui-monospace,monospace);color:var(--mf-tx-muted);white-space:pre-wrap;word-break:break-word;max-height:16rem;overflow:auto}
@@ -139,13 +197,14 @@ button.mf-tx-lane-row{cursor:pointer}
 @keyframes mf-tx-word{from{opacity:.45}}
 /* An earlier turn has arrived for good. What it folds away is hidden, and would
    arrive again when shown. This is set once and never taken back. */
-.mf-tx[data-settled] :is(.chat-prose [data-mf-word],.mf-tx-enter,.mf-tx-mate[data-enters],.mf-tx-picture[data-enters],.mf-tx-icon[data-draw],.mf-tx-icon[data-draw] path,.mf-tx-new,.mf-face[data-mood="done"] *){animation:none!important}
+.mf-tx[data-settled] :is(.chat-prose [data-mf-word],.mf-tx-enter,.mf-tx-mate[data-enters],.mf-tx-picture[data-enters],.mf-tx-tokens>*,.mf-tx-icon[data-draw],.mf-tx-icon[data-draw] path,.mf-tx-new,.mf-face[data-mood="done"] *){animation:none!important}
 /* A cursor inside an opened specialist stands still. */
 .mf-tx .mf-chip-caret{animation:none!important;opacity:.6}
 
 .mf-tx-edge,.mf-tx-caret{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;opacity:0;transition:opacity 120ms ease-out;z-index:1}
 .mf-tx-edge-mark{position:absolute;display:grid;place-items:center;width:28px;height:28px;left:-14px;top:-14px;transform-origin:left center;transition:transform 180ms var(--mf-tx-ease)}
 .mf-tx-edge[data-alone] .mf-tx-edge-mark{transform:scale(1.2)}
+.mf-tx-edge[data-state="none"] *{animation-play-state:paused!important}
 .mf-tx-caret::before{content:"";position:absolute;left:-1px;top:-9px;width:3px;height:18px;border-radius:2px;background:var(--mf-tx-accent)}
 .mf-tx .chat-prose[data-streaming="true"]>*::after,.mf-tx .chat-prose[data-streaming="true"]>*>li>p::after{display:none!important}
 .mf-tx-rest{display:inline-block;width:28px;height:24px;flex-shrink:0}

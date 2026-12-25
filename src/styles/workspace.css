@@ -601,6 +601,11 @@
     width: 32px;
     padding: 0;
   }
+  /* A mark is wider than the arrow. */
+  .chat-jump-layer .chat-jump:has([data-watched]) {
+    width: 40px;
+    height: 40px;
+  }
   .chat-jump-layer .chat-jump-label {
     position: absolute;
     width: 1px;

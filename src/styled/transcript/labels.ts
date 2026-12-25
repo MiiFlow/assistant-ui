@@ -1,4 +1,6 @@
+import { humanizeHandle } from "../reasoning/SubagentBlock";
 import type { ReactNode } from "react";
+import type { StepKind } from "./step-kind";
 
 /** The run's state as its mark shows it. */
 export type ActivityState = "running" | "waiting" | "done" | "failed" | "stopped";
@@ -6,18 +8,23 @@ export type ActivityState = "running" | "waiting" | "done" | "failed" | "stopped
 /** What a running reply is busy with. */
 export type ActivityDoing = "thinking" | "working" | "writing";
 
+/** The kind of work under way: a step's kind, `write` for any step that changes
+ *  something, or specialists. */
+export type ActivityWork = StepKind | "team";
+
 /**
  * A host's mark for a run, drawn per state. It is the only thing that says the
  * agent is thinking, so it should look like it.
  *
  * `live` is true when this message was on screen while it ran, so a mark can
  * play its completion once. It is false for a message loaded already finished,
- * which must not perform. `doing` is set while the run goes on.
+ * which must not perform. `doing` is set while the run goes on, and `work` while
+ * it is working.
  *
  * The mark inherits `--mf-look-x` and `--mf-look-y` (-1 to 1), the direction of
  * a pointer nearby; 0 when there is none.
  */
-export type ActivityMarkRenderer = (state: ActivityState, meta: { live: boolean; doing?: ActivityDoing }) => ReactNode;
+export type ActivityMarkRenderer = (state: ActivityState, meta: { live: boolean; doing?: ActivityDoing; work?: ActivityWork }) => ReactNode;
 
 export type SpecialistState = "queued" | "running" | "waiting" | "done" | "failed" | "stopped";
 
@@ -47,7 +54,18 @@ export interface ActivityLabels {
 	/** `duration` is null when the run reported no time. */
 	worked: (duration: string | null) => string;
 	steps: (count: number) => string;
-	/** A line that stands for several lookups: the latest one, and how many more. */
+	/** A specialist's name, from its handle. */
+	specialist: (handle: string) => string;
+	/** The specialists sent out together, while any of them works. `name`: the first one. */
+	teamWorking: (count: number, name: string) => string;
+	/** How many of them have finished so far. */
+	teamBack: (count: number) => string;
+	/** The reply ended before they had all finished. */
+	teamCutOff: (count: number, name: string) => string;
+	/** All of them have finished. */
+	teamDone: (count: number, name: string) => string;
+	/** A line that stands for several lookups, read out: one, and how many more.
+	 *  On screen each has a picture. */
 	andMore: (phrase: string, count: number) => string;
 	/** A step that failed without saying why. */
 	stepFailed: string;
@@ -69,6 +87,8 @@ export interface ActivityLabels {
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
+const team = (count: number, name: string) => (count === 1 ? `the ${name.replace(/ specialist$/i, "")} specialist` : `${count} specialists`);
+
 export const DEFAULT_ACTIVITY_LABELS: ActivityLabels = {
 	thinking: "Thinking",
 	reconnecting: "Reconnecting",
@@ -81,6 +101,11 @@ export const DEFAULT_ACTIVITY_LABELS: ActivityLabels = {
 	stopped: "Stopped",
 	worked: (duration) => (duration ? `Worked for ${duration}` : "Worked"),
 	steps: (count) => plural(count, "step"),
+	specialist: humanizeHandle,
+	teamWorking: (count, name) => `Working with ${team(count, name)}`,
+	teamBack: (count) => `${count} back`,
+	teamCutOff: (count, name) => (count === 1 ? name : team(count, name)),
+	teamDone: (count, name) => `Heard back from ${team(count, name)}`,
 	andMore: (phrase, count) => `${phrase} and ${count} more`,
 	stepFailed: "Failed",
 	someFailed: (count) => `${count} failed`,
