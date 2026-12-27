@@ -1,6 +1,7 @@
 import {
 	useCallback,
 	useEffect,
+	useRef,
 	useState,
 	useSyncExternalStore,
 	type ComponentType,
@@ -258,6 +259,17 @@ function subscribeArmedPanels(listener: () => void) {
 const armedPanelCount = () => armedPanels.size;
 const noArmedPanels = () => 0;
 
+/** Whether an open dialog lies over the panel: one that says it is modal, or
+ *  one that hid the rest of the page. A closed dialog that stays in the page is
+ *  hidden itself, and one that holds the panel is where the reader is. */
+function isBehindDialog(panel: HTMLElement | null): boolean {
+	if (!panel) return false;
+	if (panel.closest('[aria-hidden="true"], [inert]')) return true;
+	return Array.from(document.querySelectorAll('[aria-modal="true"]')).some(
+		(dialog) => !dialog.contains(panel) && !dialog.closest('[aria-hidden="true"]'),
+	);
+}
+
 export function ToolApprovalPanel({
 	approval,
 	onApprove,
@@ -304,9 +316,20 @@ export function ToolApprovalPanel({
 
 	// Keyboard shortcuts: ⏎ approves, Esc declines. Skip while focus is in
 	// an editable element so the host composer/details inputs aren't hijacked.
+	// Skip while a dialog is open: its keys must not decide what it covers. That
+	// is read on the key's way down, because the dialog has closed on Esc before
+	// the key comes back up to the window. A ref, so the answer outlives a
+	// re-render in between.
+	const panelRef = useRef<HTMLDivElement>(null);
+	const dialogHasKeysRef = useRef(false);
 	useEffect(() => {
 		if (!ownsShortcuts) return;
+		const onKeyDownCapture = () => {
+			dialogHasKeysRef.current = isBehindDialog(panelRef.current);
+		};
 		const onKeyDown = (e: KeyboardEvent) => {
+			// A held key repeats: the press that closed a dialog must not go on to decide.
+			if (dialogHasKeysRef.current || e.defaultPrevented || e.repeat) return;
 			const target = e.target as HTMLElement | null;
 			const tag = target?.tagName;
 			const editable =
@@ -326,8 +349,12 @@ export function ToolApprovalPanel({
 				handleReject();
 			}
 		};
+		window.addEventListener("keydown", onKeyDownCapture, true);
 		window.addEventListener("keydown", onKeyDown);
-		return () => window.removeEventListener("keydown", onKeyDown);
+		return () => {
+			window.removeEventListener("keydown", onKeyDownCapture, true);
+			window.removeEventListener("keydown", onKeyDown);
+		};
 	}, [ownsShortcuts, handleAllow, handleReject]);
 
 	const summary = approval.toolDescription?.trim() || approval.toolLabel?.trim() || `Run ${approval.toolName}`;
@@ -375,6 +402,7 @@ export function ToolApprovalPanel({
 
 	return (
 		<div
+			ref={panelRef}
 			role="group"
 			aria-label="Tool approval"
 			className={cn(

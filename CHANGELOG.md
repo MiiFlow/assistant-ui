@@ -24,6 +24,7 @@
 
 ### Fixes
 
+- **A key for a dialog does not answer the approval behind it (`styled/ToolApprovalPanel.tsx`)**: with a source, a picture or a host's dialog open, Escape closed it and declined the waiting approval, and Enter approved it. The panel takes the two keys only while no dialog is open over it, and not from a key something else has used or that is held down.
 - **Words already read no longer fade in again (`styled/transcript/styles.ts`)**: each time writing moved on, and when the reply ended, every word of that text replayed its entrance, because its `animation-name` hung on an attribute of its row.
 - **No rebuilt rows while a reply streams (`client/useMiiflowChat.ts`, `styled/markdown/`)**: a frame about the model's context (`is_context_update`) no longer makes an empty message, a table waits for its `|---|` line instead of showing as pipes first, and a list keeps its elements when another item or a blank line arrives. Every `<li>` now holds its text in a `<p>`, as only loose lists did; `.chat-prose li > p` has no margin.
 - **Text cut off by a stop does not show its raw characters (`styled/MarkdownContent.tsx`, `styled/TranscriptFlow.tsx`)**: `MarkdownContent` takes `cutOff`, which keeps the unfinished tail repaired (half a table, an open `**`, a partial marker) without the caret or the word fade. `TranscriptFlow` passes it to `renderText` as the third argument for text marked `interrupted`.
