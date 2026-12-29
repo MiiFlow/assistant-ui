@@ -42,6 +42,7 @@ button.mf-tx-lane-row{cursor:pointer}
 /* The chevron takes no width of its own, so it never wraps onto a line alone. */
 .mf-tx-lane-text{display:block;min-width:0;padding:3px 19px 3px 0;overflow-wrap:anywhere}
 .mf-tx-lane:is([data-status="failed"],[data-status="interrupted"]:not([data-stopped]),[data-partial])>.mf-tx-lane-row .mf-tx-lane-act,.mf-tx-tail[data-failed]{color:var(--chat-error)}
+.mf-tx-team-failure{color:var(--chat-error)}
 .mf-tx-note{font-size:14px;color:var(--mf-tx-muted)}
 .mf-tx-lane-time{font-variant-numeric:tabular-nums}
 .mf-tx-tag{font-size:12px;font-weight:600;padding:1px 6px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--mf-tx-rule)}
@@ -80,7 +81,7 @@ button.mf-tx-lane-row{cursor:pointer}
 .mf-tx-icon:is([data-status="failed"],[data-partial]) circle{fill:var(--chat-error)}
 .mf-tx-icon[data-status="interrupted"] circle{fill:color-mix(in srgb,var(--chat-text) 60%,var(--mf-tx-surface))}
 .mf-tx-icon[data-draw]{animation:mf-tx-stamp 180ms var(--mf-tx-ease) both}
-.mf-tx-glyph .mf-tx-icon[data-status="done"]:not([data-partial]){opacity:0;animation:mf-tx-tick 1.5s var(--mf-tx-ease)}
+:is(.mf-tx-glyph,.mf-tx-mate-mark)>.mf-tx-icon[data-status="done"]:not([data-partial]){opacity:0;animation:mf-tx-tick 1.5s var(--mf-tx-ease)}
 @keyframes mf-tx-tick{0%{opacity:0;transform:scale(.4)}12%,80%{opacity:1;transform:none}100%{opacity:0;transform:none}}
 .mf-tx-icon[data-draw] path{animation:mf-tx-draw 180ms var(--mf-tx-ease) 120ms both}
 @keyframes mf-tx-stamp{from{opacity:0;transform:scale(.4)}}
@@ -116,7 +117,9 @@ button.mf-tx-lane-row{cursor:pointer}
 .mf-tx-team>.mf-tx-lane::after{top:27px;bottom:-7px}
 /* Taller rows for a finger: the marks sit 8px lower, and so do the threads. */
 @media (pointer:coarse){
-.mf-tx-k-work::after{top:37px!important;bottom:-17px!important}
+/* Touch rows already add 16px. Leave room for the message actions. */
+.mf-tx-flow{gap:6px}
+.mf-tx-k-work::after{top:37px!important;bottom:-13px!important}
 .mf-tx-mate::after{top:33px!important;bottom:-15px!important}
 .mf-tx-team>.mf-tx-lane::after{top:35px!important;bottom:-15px!important}
 }
@@ -127,17 +130,17 @@ button.mf-tx-lane-row{cursor:pointer}
 .mf-tx-team:not([data-open])>.mf-tx-lane::after{opacity:0}
 
 /* Specialists: one line each, at one height and in one ink from start to end. */
-.mf-tx-mates{display:grid;grid-template-rows:0fr;visibility:hidden;opacity:0;transition:grid-template-rows 240ms var(--mf-tx-ease),margin-bottom 240ms var(--mf-tx-ease),opacity 180ms ease-out,visibility 0s 240ms}
+.mf-tx-mates{display:grid;grid-template-rows:0fr;visibility:hidden;opacity:0;transition:grid-template-rows 240ms var(--mf-tx-ease),opacity 180ms ease-out,visibility 0s 240ms}
 /* The room below is for the last mark's corner, which the fold would cut. */
 .mf-tx-mates>div{min-height:0;overflow:hidden}
 .mf-tx-mates>div::after{content:"";display:block;height:4px}
-.mf-tx-mates{margin-bottom:0}
-.mf-tx-team[data-open]>.mf-tx-mates{margin-bottom:-4px}
 .mf-tx-team[data-open]>.mf-tx-mates{grid-template-rows:1fr;visibility:visible;opacity:1;transition-delay:0s}
 .mf-tx-mate{margin-top:4px}
 .mf-tx-mate>.mf-tx-mate-row{display:flex;align-items:center;color:var(--mf-tx-muted)}
 .mf-tx-mate-row>.mf-tx-slot{flex:none;margin-right:10px}
 .mf-tx-mate-row.mf-focus:focus-visible{outline-offset:-2px}
+@media (hover:hover){.mf-tx-mate-row:hover{background:color-mix(in srgb,var(--chat-text) 4%,transparent)}}
+button.mf-tx-lane-row:active{background:color-mix(in srgb,var(--chat-text) 8%,transparent)}
 /* The text takes the whole line, so the chevron stays put while words change. */
 .mf-tx-mate-text{flex:1 1 0;display:flex;align-items:baseline;gap:8px;min-width:0;overflow:hidden}
 .mf-tx-mate-name{flex:none;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--chat-text)}
@@ -149,23 +152,27 @@ button.mf-tx-lane-row{cursor:pointer}
 .mf-tx-mate-end{flex:none;display:flex;align-items:center;gap:8px;padding:0 8px;font-size:12px}
 .mf-tx-mate-end .mf-tx-chev{margin:0}
 @container (max-width:460px){
+[data-tokens="many"]>.mf-tx-lane-text>.mf-tx-lane-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere}
 .mf-tx-mate-text{display:block;padding:3px 0}
 .mf-tx-mate-name{display:block;max-width:none}
-.mf-tx-mate-text .mf-tx-lane-act{display:block;min-height:22px}
+.mf-tx-mate-text .mf-tx-lane-act{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;min-height:22px;white-space:normal;overflow-wrap:anywhere}
+.mf-tx-mate[data-status="failed"] .mf-tx-lane-act{-webkit-line-clamp:unset}
 .mf-tx-mate>.mf-tx-mate-row{align-items:start}
 /* Two lines are tall enough for a finger; the mark stays beside the name. */
 .mf-tx-mate>.mf-tx-mate-row>.mf-tx-slot{height:28px!important}
 .mf-tx-mate::after{top:25px!important;bottom:-7px!important}
 .mf-tx-mate-end{min-height:28px}
 }
-@container (min-width:460.02px){.mf-tx-idle{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
-.mf-tx-mate-mark{position:relative;display:grid;place-items:center;width:24px;height:24px;border-radius:8px;transition:background-color 180ms ease-out}
+.mf-tx-mate-mark{position:relative;display:grid;place-items:center;width:24px;height:24px}
 .mf-tx-mate-who{display:grid;place-items:center}
 .mf-tx-mate>.mf-tx-lane-body{padding:4px 0 12px 34px}
 .mf-tx-mate[data-enters]{animation:mf-tx-join 180ms var(--mf-tx-ease) 60ms backwards}
 @keyframes mf-tx-join{from{opacity:0;transform:translateY(-4px)}}
-/* A specialist at work is lit as a step is; one whose turn has not come is faint. */
-.mf-tx-mate[data-status="running"] .mf-tx-mate-mark{background:color-mix(in srgb,var(--mf-tx-accent) 13%,transparent)}
+/* Use the same moving tool picture as the rest of the turn. Its place at
+   the corner of the platform is also where the ending will appear. */
+.mf-tx-mate-mark>.mf-tx-glyph{position:absolute;right:-6px;bottom:-4px;width:14px;height:14px;border-radius:50%;box-shadow:0 0 0 1px var(--mf-tx-surface)}
+.mf-tx-mate-mark .mf-tx-picture{width:13px;height:13px;stroke-width:1.8}
+.mf-tx[data-watched] .mf-tx-team:not([data-open]) .mf-tx-mate-mark .mf-tx-picture g{animation:none}
 .mf-tx-mate[data-status="queued"] .mf-tx-mate-who{opacity:.5}
 
 /* The old words leave before the new ones come, on one line, inside the row. */
@@ -179,7 +186,7 @@ button.mf-tx-lane-row{cursor:pointer}
 /* The mark's line. While the reply runs it takes the room its footer will, so
    nothing moves when the one replaces the other. */
 .mf-tx-tail{display:flex;align-items:center;gap:10px;margin-top:-2px;min-height:28px;font-size:14px;line-height:20px;color:var(--mf-tx-muted);font-variant-numeric:tabular-nums}
-.mf-tx-tail[data-running]{margin-bottom:calc(-8px - var(--mf-tx-foot-lap,0px))}
+.mf-tx-tail[data-running]{min-height:var(--chat-action-size,28px);margin-bottom:calc(-8px - var(--mf-tx-foot-lap,0px))}
 .mf-tx-tail:first-child{margin-top:8px}
 .mf-tx-below{display:flow-root}
 .mf-tx-tail-slot{flex:none;width:28px;height:28px;margin-left:-2px;display:grid;place-items:center}

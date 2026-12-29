@@ -566,19 +566,39 @@
   }
 }
 
-/* "Jump to latest" floats over the end of the transcript. The layer measures
-   the list for it, without making the list itself a query container. */
+/* Touch readers cannot discover message actions by hovering. */
+@media (pointer: coarse) {
+  [data-chat-ui] {
+    --chat-action-size: 44px;
+  }
+  [data-chat-ui] .chat-message-actions {
+    opacity: 1;
+  }
+  [data-chat-ui] .chat-message-actions > button {
+    min-width: var(--chat-action-size);
+    min-height: var(--chat-action-size);
+  }
+}
+
+/* Measure the list without making the scrollport a query container. */
 .chat-jump-layer {
-  position: absolute;
-  inset: auto 0 0;
-  height: 0;
-  /* A query container can be a stacking context, which would trap the
-     button's own z-index under the transcript. */
+  position: relative;
+  flex: none;
   z-index: 10;
   container-type: inline-size;
 }
 .chat-jump-layer .chat-jump {
   bottom: 8px;
+  max-width: calc(100% - 16px);
+}
+.chat-jump-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.chat-jump-note {
+  color: var(--chat-error);
 }
 .chat-jump:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--chat-text) 60%, transparent);
@@ -591,27 +611,45 @@
     inset: -7px;
   }
 }
-/* In a narrow list the words would cover the text beneath; the arrow, at the
-   side where lines run short, does not. */
-@container (max-width: 480px) {
-  .chat-jump-layer .chat-jump {
-    --tw-translate-x: 0;
+/* Reserve space only while the control is visible. */
+.chat-anchored-list {
+  display: flex;
+  flex-direction: column;
+}
+.chat-anchored-list > .chat-scrollbar {
+  min-height: 0;
+}
+/* Keep live status and missed results clear of the text. The ordinary
+   desktop history shortcut floats so the 800px threshold stays stable. */
+@container (min-width: 1040px) {
+  /* The 752px reading column leaves a gutter for the history shortcut. */
+  .chat-jump-layer .chat-jump:not([data-has-status]) {
     left: auto;
     right: 12px;
-    width: 32px;
-    padding: 0;
+    max-width: calc(50% - 392px);
+    transform: none;
   }
-  /* A mark is wider than the arrow. */
-  .chat-jump-layer .chat-jump:has([data-watched]) {
-    width: 40px;
-    height: 40px;
+}
+.chat-jump-layer .chat-jump[data-has-status]:not([inert]) {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  margin: 4px auto;
+}
+@container (max-width: 480px) {
+  .chat-jump-layer .chat-jump[inert] {
+    visibility: hidden;
   }
-  .chat-jump-layer .chat-jump-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+  .chat-jump-layer .chat-jump:not([inert]) {
+    position: relative;
+    left: auto;
+    bottom: auto;
+    transform: none;
+    height: 44px;
+    margin: 4px auto;
+  }
+  .chat-jump-layer .chat-jump::after {
+    inset: 0;
   }
 }

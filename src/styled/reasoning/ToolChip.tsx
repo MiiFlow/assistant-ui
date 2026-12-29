@@ -26,7 +26,7 @@ import type { RunStepTool } from "./types";
  * toolbar. The duration recedes inside the same shape rather than sitting in a
  * compartment of its own.
  */
-export function ToolChip({ tool }: { tool: RunStepTool }) {
+export function ToolChip({ tool, plain = false }: { tool: RunStepTool; plain?: boolean }) {
 	const ref = useRef<HTMLSpanElement>(null);
 	const reducedMotion = usePrefersReducedMotion();
 	const [hover, setHover] = useState(false);
@@ -92,8 +92,8 @@ export function ToolChip({ tool }: { tool: RunStepTool }) {
 			ref={ref}
 			title={tool.activeLabel ? tool.label : tool.name}
 			className="mf-chip"
-			onMouseEnter={() => setHover(true)}
-			onMouseLeave={() => setHover(false)}
+			onMouseEnter={plain ? undefined : () => setHover(true)}
+			onMouseLeave={plain ? undefined : () => setHover(false)}
 			style={{
 				position: "relative",
 				display: "inline-flex",
@@ -105,9 +105,9 @@ export function ToolChip({ tool }: { tool: RunStepTool }) {
 				verticalAlign: "-0.22em",
 				maxWidth: "100%",
 				minWidth: 0,
-				padding: "3px 9px",
+				padding: plain ? 0 : "3px 9px",
 				borderRadius: 6,
-				background: tone.fill,
+				background: plain ? undefined : tone.fill,
 				// A 1px rise on hover. Small enough that a paragraph of chips does
 				// not ripple as the pointer crosses it, big enough that they read as
 				// things you can point at rather than as printed labels.
@@ -149,7 +149,7 @@ export function ToolChip({ tool }: { tool: RunStepTool }) {
 					letterSpacing: "-0.004em",
 					fontWeight: tone.weight,
 					color: tone.label,
-					textDecoration: isFailed ? "line-through" : undefined,
+					textDecoration: isFailed && !plain ? "line-through" : undefined,
 					textDecorationThickness: isFailed ? "1px" : undefined,
 					textDecorationColor: isFailed
 						? "color-mix(in srgb, var(--chat-error) 45%, transparent)"
@@ -163,6 +163,7 @@ export function ToolChip({ tool }: { tool: RunStepTool }) {
 				}}
 			>
 				{(isRunning && tool.activeLabel) || tool.label}
+				{plain && isFailed && " · Failed"}
 			</span>
 
 			{isRunning ? (

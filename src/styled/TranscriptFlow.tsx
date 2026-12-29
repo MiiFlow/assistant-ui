@@ -21,6 +21,23 @@ import { stepKind } from "./transcript/step-kind";
 import { WorkLanes } from "./transcript/WorkLanes";
 import { useToolActivity, isToolActivityActive } from "./transcript/ToolActivity";
 
+/** Explicit disclosure only. A low trigger needs enough room below it to
+ * show the start of its evidence, without scrolling the trigger away. */
+function revealDetail(step: HTMLElement, viewport: HTMLElement) {
+	requestAnimationFrame(() => {
+		if (!viewport.contains(step) || step.getAttribute("aria-expanded") !== "true") return;
+		const frame = viewport.getBoundingClientRect();
+		const trigger = step.getBoundingClientRect();
+		const detail = step.nextElementSibling ?? step.parentElement?.nextElementSibling;
+		if (!detail) return;
+		// A team opens over 240ms. Measure its contents, not the collapsing grid.
+		const height = detail.classList.contains("mf-tx-mates") ? detail.firstElementChild?.scrollHeight : detail.scrollHeight;
+		const preview = Math.min(height ?? 0, 108);
+		const shift = Math.min(trigger.top - frame.top - 8, trigger.bottom + preview + 8 - frame.bottom);
+		if (shift > 0) viewport.scrollTop += shift;
+	});
+}
+
 /** Text that has not grown for this long is finished speech, not typing. */
 const TEXT_QUIET_MS = 1200;
 /** An earlier turn folds its notes only when it has more than this many. */
@@ -177,7 +194,8 @@ export function TranscriptFlow({
 	else if (backgroundActive) [edge, tail] = ["run", labels.background];
 	else if (status === "waiting" && current) [edge, tail] = [waitsForHost ? "run" : "wait", labels.waiting];
 	else if (status === "failed") [edge, tail] = [current ? "fail" : "none", labels.failed];
-	else if (status === "stopped" && current) [edge, tail] = ["off", labels.stopped];
+	else if (status === "stopped" && (current || !(last?.type === "text" && last.block.interrupted)))
+		[edge, tail] = [current ? "off" : "none", labels.stopped];
 	else if (status === "completed" && latest) edge = "rest";
 
 	// The answer is what the server marked final; older snapshots mark nothing,
@@ -304,7 +322,10 @@ export function TranscriptFlow({
 			onClickCapture={(event) => {
 				// A step the reader opened stays where it is.
 				const step = (event.target as HTMLElement).closest("[data-step-toggle], [data-work-toggle], .mf-tx-reasoning > summary");
-				if (step) stopFollowing();
+				const viewport = step && stopFollowing();
+				if (viewport && step instanceof HTMLElement && step.matches('[data-step-toggle][aria-expanded="false"]')) {
+					revealDetail(step, viewport);
+				}
 				if (step && !folded && !step.hasAttribute("data-work-toggle")) setOpened(true);
 			}}
 		>

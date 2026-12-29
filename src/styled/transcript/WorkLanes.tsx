@@ -1,4 +1,4 @@
-import { memo, useState, type ReactNode } from "react";
+import { memo, useEffect, useState, type ReactNode } from "react";
 import { formatDuration, formatElapsed } from "../reasoning/atoms";
 import { Chevron } from "../reasoning/icons";
 import { SubagentBody } from "../reasoning/SubagentBlock";
@@ -7,7 +7,7 @@ import { stripCitationMarkers } from "../../utils/citations";
 import { ActivityFace } from "./ActivityFace";
 import type { WorkUnit } from "./flow";
 import type { ActivityLabels, SpecialistMarkRenderer } from "./labels";
-import { LONG_STEP_SECONDS, cutOff, describe, laneSeconds, laneStatus, type LaneStatus, type RunStatus } from "./lane";
+import { LONG_STEP_SECONDS, cutOff, describe, describeSpecialist, laneSeconds, laneStatus, type LaneStatus, type RunStatus } from "./lane";
 import { leanChildren, restChildren } from "./look";
 import { Phrase, useReadable } from "./Phrase";
 import { stepKind, type StepKind } from "./step-kind";
@@ -270,13 +270,20 @@ function LookupLine({ units, ...line }: LineProps & { units: WorkUnit[] }) {
 	const status: LaneStatus =
 		!running.length && states.includes("interrupted") ? "interrupted" : subjectStatus;
 	const said = describe(subject, subjectStatus, run, labels);
-	const title = said.title;
 	const count = units.length;
+	// Name two distinct checks. Repeated calls to the same tool keep the
+	// last result and a count, even when they finish out of order.
+	const pair = count === 2 && units[0]!.chunk.toolName !== units[1]!.chunk.toolName && states.every((state) => state === "done")
+		? units.map((unit) => describe(unit, "done", run, labels).title)
+		: null;
+	const pairedTitle = pair && pair[0] !== pair[1] ? pair.join(" · ") : undefined;
+	const title = pairedTitle ?? said.title;
+	const spoken = only || pairedTitle ? undefined : labels.andMore(title, count - 1);
 	const action = !only && failed ? labels.someFailed(failed) : status === subjectStatus ? said.action : cutOff(run, labels);
 	const longest = Math.max(0, ...running.map((unit) => laneSeconds(unit, "running", now) ?? 0));
 	return (
 		<Line
-			view={{ key: `${status}|${title}|${action}|${count}`, title, action, status, count, spoken: only ? undefined : labels.andMore(title, count - 1), kind: stepKind(subject.chunk.toolName), partial: !only && failed > 0 && status === "done", stopped: status === "interrupted" && run === "stopped" && (only || !failed) }}
+			view={{ key: `${status}|${title}|${action}|${count}`, title, action, status, count, spoken, kind: stepKind(subject.chunk.toolName), partial: !only && failed > 0 && status === "done", stopped: status === "interrupted" && run === "stopped" && (only || !failed) }}
 			run={run}
 			animate={animate}
 			aside={unsaid(status, action, subject.chunk.toolDone, labels)}
@@ -299,67 +306,65 @@ function LookupLine({ units, ...line }: LineProps & { units: WorkUnit[] }) {
 
 /** One specialist, on one line: who it is, what it is doing, then what it
  *  found. The line looks the same throughout; its mark says how it stands. */
-function Teammate({ unit, index, run, now, labels, animate, specialistMark = packageSpecialist, settled, onOpen }: LineProps & {
+function Teammate({ unit, index, run, now, labels, animate, specialistMark = packageSpecialist, onOpen }: LineProps & {
 	unit: WorkUnit & { kind: "subagent" };
 	index: number;
-	/** All are back and the reply has moved on: who is back is no longer news. */
-	settled: boolean;
 	onOpen: () => void;
 }) {
 	const status = laneStatus(unit, run);
-	const { title, action } = describe(unit, status, run, labels);
-	const { open, toggle, shown, performs } = useLine(
-		{ key: `${status}|${action}`, title, action, status, kind: "tool", stopped: status === "interrupted" && run === "stopped" },
-		run,
-		animate,
-		false,
-	);
+	const [open, setOpen] = useState(false);
+	const [bornAs] = useState(status);
+	const { title, action, kind } = describeSpecialist(unit.data, status, run, labels);
+	// Only hold successive tasks. Endings must agree with the heading immediately.
+	const shown = useReadable({ key: `${status}|${kind}|${action}`, action, kind }, animate && status === "running");
+	const draw = animate && status !== bornAs;
+	const outcome = status === "running" ? labels.working : status === "done" ? labels.done
+		: status === "failed" ? labels.stepFailed : shown.action;
+	const stopped = status === "interrupted" && run === "stopped";
+	const preview = stopped ? "" : shown.action || outcome;
 	const seconds = status === "running" ? laneSeconds(unit, status, now) : undefined;
 	const [enters] = useState(animate);
 	return (
 		<div
 			className="mf-tx-lane mf-tx-mate"
 			data-enters={enters ? "" : undefined}
-			data-status={shown.status}
-			data-stopped={shown.stopped ? "" : undefined}
+			data-status={status}
+			data-stopped={stopped ? "" : undefined}
 		>
 			<button
 				type="button"
 				className="mf-tx-lane-row mf-tx-mate-row mf-focus"
 				data-step-toggle=""
-				title={[title, shown.action].filter(Boolean).join(": ")}
+				title={[title, preview].filter(Boolean).join(": ")}
 				aria-expanded={open}
 				onClick={() => {
 					if (!open) onOpen();
-					toggle();
+					setOpen(!open);
 				}}
 			>
 				<span className="mf-tx-slot" aria-hidden>
 					<span className="mf-tx-mate-mark">
 						<span className="mf-tx-mate-who">
 							{specialistMark(unit.data.subagentType, {
-								state: shown.status === "interrupted" ? "stopped" : shown.status,
-								live: performs,
+								state: status === "interrupted" ? "stopped" : status,
+								live: draw,
 								index,
 							})}
 						</span>
-						{(shown.status !== "done" || !settled) && <Ending status={shown.status} draw={performs} />}
+						{status === "running" ? (
+							<StepGlyph kind={shown.kind} status={status} partial={false} draw={false} enter={animate} />
+						) : (status !== "done" || draw) && <Ending status={status} draw={draw} />}
 					</span>
 				</span>
 				<span className="mf-tx-mate-text">
 					<span className="mf-tx-mate-name">{title}</span>
-					{/* A name does not say it finished; the mark does, to the eye. */}
-					{shown.status === "done" && shown.action && <span className="sr-only"> {labels.done}</span>}
+					{(open || preview !== outcome) && <span className="sr-only"> {outcome}</span>}
 					{" "}
-					<span className="mf-tx-lane-act">
-						{/* Before its first step it has nothing to add to the heading. Only a
-						    narrow line, which has a row of its own for this, shows it. */}
-						{shown.action === labels.working ? (
-							<span className="mf-tx-idle">{shown.action}</span>
-						) : (
-							<Phrase text={shown.action || (shown.status === "done" ? labels.done : "")} animate={animate} />
-						)}
-					</span>
+					{preview && (
+						<span className="mf-tx-lane-act">
+							<Phrase text={preview} animate={animate && status === "running"} />
+						</span>
+					)}
 				</span>
 				<span className="mf-tx-mate-end">
 					{seconds != null && seconds >= LONG_STEP_SECONDS && <span className="mf-tx-lane-time">{formatElapsed(seconds)}</span>}
@@ -388,22 +393,38 @@ function Team({ units, moved, ...line }: LineProps & { units: WorkUnit[]; moved:
 	const states = units.map((unit) => laneStatus(unit, run));
 	const count = (status: LaneStatus) => states.filter((s) => s === status).length;
 	const failed = count("failed");
-	const back = count("done") + failed;
-	const over = back === units.length;
+	const done = count("done");
+	const active = count("running") + count("queued");
+	const over = done + failed === units.length;
 	const status: LaneStatus = over
 		? failed === units.length ? "failed" : "done"
-		: count("running") || count("queued") ? "running" : count("waiting") ? "waiting" : "interrupted";
-	const first = describe(units[0]!, states[0]!, run, labels).title;
-	const say = over ? labels.teamDone : status === "interrupted" ? labels.teamCutOff : labels.teamWorking;
-	const title = say(units.length, first);
-	const action = [
-		status === "interrupted" && cutOff(run, labels),
-		status === "waiting" && labels.awaitingApproval,
-		!over && back > 0 && status !== "interrupted" && labels.teamBack(back),
-		failed > 0 && labels.someFailed(failed),
-	].filter(Boolean).join(" · ");
+		: active ? "running" : count("waiting") ? "waiting" : "interrupted";
+	const name = (index: number) => {
+		const unit = units[index]!;
+		return unit.kind === "subagent" ? labels.specialist(unit.data.subagentType) : "";
+	};
+	const title = status === "running"
+		? labels.teamWorking(active, name(states.findIndex((s) => s === "running" || s === "queued")))
+		: over && !failed ? labels.teamDone(units.length, name(0))
+		: over && done ? labels.teamBack(done)
+		: labels.teamCutOff(units.length, name(0));
+	const action = status === "interrupted" ? cutOff(run, labels)
+		: status === "waiting" ? labels.awaitingApproval
+		: !over && done ? labels.teamBack(done) : "";
+	const failure = failed === 1 && units.length > 1
+		? labels.namedFailure?.(name(states.indexOf("failed"))) ?? labels.someFailed(failed)
+		: failed ? labels.someFailed(failed) : "";
 	const [chosen, setChosen] = useState<boolean | null>(null);
-	const open = chosen ?? !(over && moved);
+	// Give the last finding time to land, even if narration resumes immediately.
+	// Loaded history starts folded. An explicit choice always wins.
+	const [reading, setReading] = useState(!over);
+	if (!over && !reading) setReading(true);
+	useEffect(() => {
+		if (!over || !reading) return;
+		const timer = setTimeout(() => setReading(false), 2000);
+		return () => clearTimeout(timer);
+	}, [over, reading]);
+	const open = chosen ?? (!over || !moved || reading);
 	// A reply loaded with them folded does not build what nobody has asked for.
 	const [built, setBuilt] = useState(open);
 	if (open && !built) setBuilt(true);
@@ -431,10 +452,9 @@ function Team({ units, moved, ...line }: LineProps & { units: WorkUnit[]; moved:
 						<StepGlyph kind="team" status={status} partial={failed > 0 && status === "done"} draw={animate && status !== bornAs && (status !== "done" || failed > 0)} enter={animate} />
 					</span>
 					<span className="mf-tx-lane-text">
-						<span className="mf-tx-lane-title">
-							<Phrase text={title} animate={animate} />
-						</span>
-						{action && <span className="mf-tx-lane-act"> · {action}</span>}
+						<span className="mf-tx-lane-title">{title}</span>
+						{action && <span> · {action}</span>}
+						{failure && <span className="mf-tx-team-failure"> · {failure}</span>}
 						<span className="mf-tx-chev" aria-hidden>
 							<Chevron size={11} />
 						</span>
@@ -443,10 +463,17 @@ function Team({ units, moved, ...line }: LineProps & { units: WorkUnit[]; moved:
 			</div>
 			{built && (
 				// Folding would drop the focus of a reader who has come here by keyboard.
-				<div className="mf-tx-mates" onFocus={() => setChosen((now) => now ?? true)}>
+				<div
+					className="mf-tx-mates"
+					inert={!open}
+					onFocus={() => setChosen((now) => now ?? true)}
+					onPointerEnter={(event) => {
+						if (event.pointerType === "mouse" && open) setChosen(true);
+					}}
+				>
 					<div>
 						{units.map((unit, index) =>
-							unit.kind === "subagent" ? <Teammate key={unit.id} unit={unit} index={index} {...line} settled={over && moved} onOpen={() => setChosen(true)} /> : null,
+							unit.kind === "subagent" ? <Teammate key={unit.id} unit={unit} index={index} {...line} onOpen={() => setChosen(true)} /> : null,
 						)}
 					</div>
 				</div>

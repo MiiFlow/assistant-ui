@@ -76,6 +76,7 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
       showScrollToBottom = true,
       jumpMark,
       jumpEndMark,
+      jumpEndNote,
       scrollAnchorId = null,
       scrollPreviousItemPeek,
       history,
@@ -517,7 +518,7 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
     );
     return (
       <div
-        className="relative flex-1 overflow-hidden"
+        className="chat-anchored-list relative flex-1 overflow-hidden"
         data-scroll-mode={mode.current}
       >
         <div
@@ -656,6 +657,7 @@ export const StableMessageList = forwardRef<HTMLDivElement, MessageListProps>(
               label="Jump to latest"
               mark={jumpMark}
               endMark={jumpEndMark}
+              endNote={jumpEndNote}
               isAtBottom={withinJumpThreshold}
               onScrollToBottom={() => {
                 leaveJumpButton();

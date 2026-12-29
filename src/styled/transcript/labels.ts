@@ -70,6 +70,8 @@ export interface ActivityLabels {
 	/** A step that failed without saying why. */
 	stepFailed: string;
 	someFailed: (count: number) => string;
+	/** A single failure in a group, kept visible when the group folds. */
+	namedFailure?: (name: string) => string;
 	queued: string;
 	awaitingApproval: string;
 	approved: string;
@@ -103,7 +105,7 @@ export const DEFAULT_ACTIVITY_LABELS: ActivityLabels = {
 	steps: (count) => plural(count, "step"),
 	specialist: humanizeHandle,
 	teamWorking: (count, name) => `Working with ${team(count, name)}`,
-	teamBack: (count) => `${count} back`,
+	teamBack: (count) => `${count} done`,
 	teamCutOff: (count, name) => (count === 1 ? name : team(count, name)),
 	teamDone: (count, name) => `Heard back from ${team(count, name)}`,
 	andMore: (phrase, count) => `${phrase} and ${count} more`,

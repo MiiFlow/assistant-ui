@@ -60,8 +60,16 @@ export function SubagentBody({
 	const isRunning = data.status === "running" && !interrupted;
 	const nested = buildRunSteps(data.nestedChunks, isRunning, interrupted ? STOPPED : undefined);
 
+	// A transferred specialist already answered directly. On a failure show
+	// the reason and remedy before the call history.
+	const result = data.result && !data.transferred && (
+		<div style={{ fontSize: 13.5, lineHeight: 1.6, color: ink(74) }}>
+			<MarkdownContent className="text-[13.5px]">{data.result}</MarkdownContent>
+		</div>
+	);
 	return (
 		<div style={{ display: "flex", flexDirection: "column", gap: 9, minWidth: 0 }}>
+			{data.status === "failed" && result}
 			{nested.map((step) => (
 				<div key={step.id} style={{ minWidth: 0 }}>
 					{step.text && (
@@ -81,26 +89,20 @@ export function SubagentBody({
 							style={{
 								marginTop: step.text ? 6 : 0,
 								display: "flex",
-								flexWrap: "wrap",
-								alignItems: "center",
+								flexDirection: "column",
+								alignItems: "flex-start",
 								gap: 7,
 							}}
 						>
 							{step.tools.map((tool) => (
-								<ToolChip key={tool.id} tool={tool} />
+								<ToolChip key={tool.id} tool={tool} plain />
 							))}
 						</div>
 					)}
 				</div>
 			))}
 
-			{/* A transferred sub-agent answered the user directly, so its reply is
-			    the message body — repeating it here would show the same text twice. */}
-			{data.result && !data.transferred && (
-				<div style={{ fontSize: 13.5, lineHeight: 1.6, color: ink(74) }}>
-					<MarkdownContent className="text-[13.5px]">{data.result}</MarkdownContent>
-				</div>
-			)}
+			{data.status !== "failed" && result}
 
 			{nested.length === 0 && !data.result && (
 				<span style={{ fontSize: 12.5, color: ink(74) }}>

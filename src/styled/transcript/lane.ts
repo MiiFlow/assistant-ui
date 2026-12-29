@@ -5,6 +5,7 @@ import { humanizeToolName } from "../reasoning/tool-label";
 import { specialistCalls, type WorkUnit } from "./flow";
 import type { ActivityLabels } from "./labels";
 import { plainText, sentences } from "./plain-text";
+import { stepKind } from "./step-kind";
 import type { ToolActivity } from "./ToolActivity";
 
 /** A running step says how long it has been only once that is worth knowing. */
@@ -56,29 +57,37 @@ export const cutOff = (run: RunStatus, labels: ActivityLabels) => (run === "stop
 
 /** The first thing a specialist came back with. One that answered the reader
  *  itself has said it already. */
-function finding(data: SubagentChunkData): string {
+function finding(data: SubagentChunkData, title: string): string {
 	if (!data.result || data.transferred) return "";
-	return (sentences(plainText(data.result), true)[0] ?? "").replace(/^(?:key )?(?:findings?|results?|summary|answer)\s*:\s*/i, "");
+	const line = (sentences(plainText(data.result), true)[0] ?? "").replace(/^(?:key )?(?:findings?|results?|summary|answer)\s*:\s*/i, "");
+	// The platform is already the row label. Keep it when it qualifies a noun.
+	if (!title || !line.startsWith(title)) return line;
+	const rest = line.slice(title.length);
+	return /^(?:\s*[:–—]\s+|\s+spent\s)/.test(rest) ? rest.replace(/^\s*[:–—]?\s*/, "") || line : line;
+}
+
+export function describeSpecialist(data: SubagentChunkData, status: LaneStatus, run: RunStatus, labels: ActivityLabels) {
+	const title = labels.specialist(data.subagentType);
+	const calls = specialistCalls(data);
+	const current = calls[calls.length - 1];
+	const action =
+		status === "done"
+			? finding(data, title)
+			: status === "failed"
+				? failureSummary(data.result) || labels.stepFailed
+				: status === "interrupted"
+					? cutOff(run, labels)
+					: status === "waiting"
+						? labels.awaitingApproval
+						: current
+							? current.toolActive || current.toolDescription || humanizeToolName(current.toolName)
+							: labels.working;
+	return { title, action, kind: stepKind(current?.toolName, current?.toolWrites) };
 }
 
 export function describe(unit: WorkUnit, status: LaneStatus, run: RunStatus, labels: ActivityLabels) {
 	if (unit.kind === "subagent") {
-		const data = unit.data;
-		const calls = specialistCalls(data);
-		const current = calls[calls.length - 1];
-		const action =
-			status === "done"
-				? finding(data)
-				: status === "failed"
-					? failureSummary(data.result) || labels.stepFailed
-					: status === "interrupted"
-						? cutOff(run, labels)
-						: status === "waiting"
-							? labels.awaitingApproval
-							: current
-								? current.toolActive || current.toolDescription || humanizeToolName(current.toolName)
-								: labels.working;
-		return { title: labels.specialist(data.subagentType), action };
+		return describeSpecialist(unit.data, status, run, labels);
 	}
 	const chunk = unit.chunk;
 	const approvalLabel = chunk.approvalOutcome === "approved"

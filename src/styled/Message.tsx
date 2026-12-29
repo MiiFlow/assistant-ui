@@ -891,7 +891,7 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 										color: isViewer ? "var(--chat-user-message-text, #ffffff)" : "var(--chat-text)",
 										// The live mark stands where the footer will be, so it stays put
 										// when the reply ends.
-										...(isStreaming && hasFooter ? { "--mf-tx-foot-lap": `${FOOTER_PX}px` } : undefined),
+										...(isStreaming && hasFooter ? { "--mf-tx-foot-lap": FOOTER_HEIGHT } : undefined),
 									} as React.CSSProperties}>
 									<MessageContentPrimitive>{transcript ? <TranscriptFlow transcript={transcript} chunks={reasoningChunks} isStreaming={isStreaming} executionTime={executionTime} streamStartedAt={streamStartedAt} renderText={renderContent} activityMark={activityMark} specialistMark={specialistMark} statusLine={thinking} tailHost={followed ? tailHost : undefined} activityLabels={labels} latest={isLatest} waitsForHost={waitsForHost} reconnecting={message.metadata?.connection_lost === true} waitingMark={waitingMark} /> : renderContent()}</MessageContentPrimitive>
 									{generations.map(generation => <MediaGenerationCard key={generation.id} generation={generation} />)}
@@ -973,9 +973,9 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 								    landing, not a pop-in. A viewer message is never streaming. */}
 								{!isEditing && (!isStreaming || isAssistant) && (showTimestamp && message.createdAt || message.textContent) && (
 									<div
-										className={cn("flex items-center gap-2", isAssistant ? "mt-2" : "mt-1", isViewer ? "flex-row-reverse" : showAvatar && "pl-4")}
+										className={cn("flex flex-wrap items-center gap-2", isAssistant ? "mt-2" : "mt-1", isViewer ? "flex-row-reverse" : showAvatar && "pl-4")}
 										style={{
-											minHeight: isAssistant ? FOOTER_PX : undefined,
+											minHeight: isAssistant ? FOOTER_HEIGHT : undefined,
 											opacity: isWorking ? 0 : 1,
 											visibility: isWorking ? "hidden" : "visible",
 											transition: reducedMotion
@@ -1108,7 +1108,7 @@ const MessageImpl = forwardRef<HTMLDivElement, MessageProps>(
 MessageImpl.displayName = "Message";
 
 /** The row under an assistant message: its time and actions. */
-const FOOTER_PX = 28;
+const FOOTER_HEIGHT = "var(--chat-action-size, 28px)";
 
 export const Message = memo(MessageImpl);
 

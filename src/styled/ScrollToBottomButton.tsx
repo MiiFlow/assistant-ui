@@ -14,12 +14,13 @@ export interface ScrollToBottomButtonProps {
   /** Visible text beside the arrow, e.g. "Jump to latest". Without it the
    *  button is a round icon labelled "Scroll to bottom" for assistive tech. */
   label?: string;
-  /** Stands in for the arrow, e.g. the agent's mark while it is still busy
+  /** Accompanies the label, e.g. the agent's mark while it is still busy
    *  below. It gets 20px of height; a taller one may overlap the padding. */
   mark?: ReactNode;
   /** How it ended, for a reader who was not at the end to see it: takes the
    *  place of a `mark` that is taken away, until they get there. */
   endMark?: ReactNode;
+  endNote?: string;
 }
 
 /**
@@ -38,6 +39,7 @@ export function ScrollToBottomButton({
   label,
   mark: busyMark,
   endMark,
+  endNote,
 }: ScrollToBottomButtonProps) {
   const busy = !!busyMark;
   const [was, setWas] = useState(busy);
@@ -75,6 +77,7 @@ export function ScrollToBottomButton({
       type="button"
       {...press}
       onClick={onScrollToBottom}
+      data-has-status={mark ? "" : undefined}
       inert={isAtBottom}
       tabIndex={isAtBottom ? -1 : undefined}
       aria-label={label ? undefined : "Scroll to bottom"}
@@ -94,7 +97,8 @@ export function ScrollToBottomButton({
     >
       {mark && <span ref={face} className="grid h-5 min-w-5 place-items-center" data-watched="" aria-hidden>{mark}</span>}
       {/* ArrowDown icon — inline SVG to avoid lucide-react dependency */}
-      {!mark && <svg
+      {(!mark || label) && <svg
+        aria-hidden
         width={label ? 14 : 16}
         height={label ? 14 : 16}
         viewBox="0 0 24 24"
@@ -107,7 +111,12 @@ export function ScrollToBottomButton({
         <path d="M12 5v14" />
         <path d="m19 12-7 7-7-7" />
       </svg>}
-      {label && <span className="chat-jump-label">{label}</span>}
+      {label && (
+        <span className="chat-jump-label">
+          {label}
+          {missed === "yes" && endMark && endNote && <span className="chat-jump-note"> · {endNote}</span>}
+        </span>
+      )}
     </button>
   );
 }

@@ -690,12 +690,16 @@ export const MessageComposer = forwardRef<HTMLDivElement, MessageComposerProps>(
       if (!failed) void submitWithText(pendingSend.text);
     }, [pendingSend, isAnyUploading, attachments, submitWithText]);
 
-    const handleSendButtonClick = useCallback(() => {
+    // Send and Stop occupy the same target. The second click of a double
+    // click on Send must not cancel the turn that just started.
+    const lastSendClick = useRef(-Infinity);
+    const handleSendButtonClick = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
       // While a send waits on an upload, the button calls it off.
       if (isSendPending) {
         setPendingSend(null);
         return;
       }
+      if (event.detail) lastSendClick.current = event.timeStamp;
       inputRef.current?.submit();
     }, [isSendPending]);
 
@@ -898,6 +902,11 @@ export const MessageComposer = forwardRef<HTMLDivElement, MessageComposerProps>(
             />
           </div>
 
+          {sendBlockedByTurn && hasContent && !isSubmitting && (
+            <div role="status" className="px-3 text-xs text-[var(--chat-text-subtle)]">
+              Draft only. Send when this reply ends.
+            </div>
+          )}
           {/* Toolbar row */}
           <ComposerToolbar
             className="px-2.5 pb-2.5 pt-2"
@@ -919,7 +928,7 @@ export const MessageComposer = forwardRef<HTMLDivElement, MessageComposerProps>(
             disabled={isSubmitDisabled || isSendPending}
             startSlot={toolbarSlot}
             // "Sends when uploaded" and Cancel take the hint's place.
-            showHint={!isSendPending}
+            showHint={!isSendPending && !sendBlockedByTurn}
             endSlot={
               // With a queue, a draft during a turn shows Send (it queues);
               // Stop comes back once the draft is empty.
@@ -927,7 +936,10 @@ export const MessageComposer = forwardRef<HTMLDivElement, MessageComposerProps>(
                 <button
                   ref={holdStopButton}
                   type="button"
-                  onClick={onStopStreaming}
+                  onClick={(event) => {
+                    if (event.detail > 1 && event.timeStamp - lastSendClick.current < 500) return;
+                    onStopStreaming();
+                  }}
                   {...stopPress}
                   aria-label="Stop generating"
                   data-chat-send=""

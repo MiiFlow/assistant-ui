@@ -151,7 +151,7 @@ export function MessageActionBar({
   return (
     <div
       className={cn(
-        "relative flex items-center gap-1",
+        "chat-message-actions relative flex items-center gap-1",
         feedbackOpen
           ? "opacity-100"
           : "opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150",
